@@ -871,7 +871,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
         </select>
       </div>
       <div class="field hidden" id="adminPinWrap">
-        <label>Admin PIN *</label>
+        <label>Admin PIN * (Default: 2040)</label>
         <input type="password" id="loginAdminPin" maxlength="8" inputmode="numeric" placeholder="Admin PIN dalein">
       </div>
 
@@ -958,10 +958,18 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
     <div class="kpis">
       <div class="kpi"><strong id="totalSlips">0</strong><span>Total Vehicles</span></div>
       <div class="kpi"><strong id="gateInVehicles">0</strong><span>Vehicles In / Gate</span></div>
-      <div class="kpi"><strong id="pendingSlips">0</strong><span>Pending Vehicles (Live)</span></div>
+      <div class="kpi"><strong id="pendingSlips">0</strong><span>Pending Gate In Vehicles (Live)</span></div>
       <div class="kpi"><strong id="partialSlips">0</strong><span>Partial Loading</span></div>
     </div>
 
+    <div style="margin:16px 0 8px;overflow-x:auto">
+      <h3 style="color:var(--cyan,#28d7ff);margin:0 0 10px">Gate In Vehicle Report (Live Excel)</h3>
+      <table style="width:100%;border-collapse:collapse;min-width:460px;text-align:left">
+        <thead><tr style="background:#11365b;color:#e9f8ff"><th style="padding:10px">Sr.</th><th style="padding:10px">Vehicle No.</th><th style="padding:10px">Gate Status</th><th style="padding:10px">Slips</th><th style="padding:10px">Plan Qty</th></tr></thead>
+        <tbody id="gateInReportBody"><tr><td colspan="5" style="padding:12px">Waiting for Domestics Flow...</td></tr></tbody>
+      </table>
+      <div id="gatePendingReport" class="note" style="margin-top:9px">Pending Gate In: 0</div>
+    </div>
     <div class="progress-wrap">
       <div class="progress-fill" id="overallProgress"></div>
     </div>
@@ -1112,6 +1120,9 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 </main>
 
 <script>
+// No persistent browser storage. App state is session-memory only.
+const localStorage = Object.freeze({getItem:()=>null,setItem:()=>{},removeItem:()=>{}});
+
 "use strict";
 
 const VEHICLE_DRAFT_KEY = "WDI_UNSUBMITTED_VEHICLE_DRAFT_V1";
@@ -1402,7 +1413,16 @@ function num(v) {
 // Location sheet balance headers vary between Excel tables / Power Automate outputs.
 // Keep the lookup centralized so the same balance is used in every refresh path.
 function getLocationBalance(row) {
-  return num(get(row, ["Desatch Pending"]));
+  const value = get(row, [
+    "Despatch Pending", "Despatch Pending Qty", "Despatch Pending (Qty)",
+    "Despatch Pending Pipes", "Despatch Pending Pipe Qty",
+    "Desatch Pending", "Desatch Pending Qty",
+    "Pending Qty", "Location Balance", "Lot Balance",
+    "Available Qty", "Available Quantity", "Available Stock",
+    "Stock Qty", "Stock Quantity", "Balance Qty", "Balance",
+    "Qty", "Quantity", "QTY"
+  ]);
+  return num(value);
 }
 
 function slipKey(row) {
@@ -1501,7 +1521,7 @@ function openLoginModal() {
   $("loginMobile").value = clean($("operatorMobile").value);
   $("loginName").value = clean($("operatorName").value);
   $("loginRole").value = currentUserRole;
-  $("loginAdminPin").value = "";
+  $("loginAdminPin").value = currentUserRole === "admin" ? ADMIN_SECRET_PIN : "";
   toggleAdminPinField();
   $("loginModal").classList.remove("hidden");
 }
@@ -1542,30 +1562,34 @@ function submitOneTimeLogin() {
 }
 
 function recomputeBalancesFromInitial() {
-  // Excel is the only source of displayed Location and Batch stock.
-  // Loading history is recorded separately and must not change stock balances.
-  lotBalances = locations.map(r => getLocationBalance(r));
-  batchBalances = batches.map(r => getBatchBalance(r));
+  lotBalances = initialLotBalances.map(v => num(v));
+  batchBalances = initialBatchBalances.map(v => num(v));
+
+  history.forEach(h => {
+    if (Array.isArray(h.allocations) && h.allocations.length) {
+      h.allocations.forEach(a => {
+        const li = Number(a.lotIndex);
+        const bi = Number(a.batchIndex);
+        const q = num(a.qty);
+        if (new Date(h.time).getTime() > locationExcelSyncAt && Number.isInteger(li) && li >= 0 && li < lotBalances.length) lotBalances[li] -= q;
+        if (new Date(h.time).getTime() > batchExcelSyncAt && Number.isInteger(bi) && bi >= 0 && bi < batchBalances.length) batchBalances[bi] -= q;
+      });
+    } else {
+      // Backward compatibility for older single Location + Batch entries.
+      let li = num(h.lotIndex);
+      let bi = num(h.batchIndex);
+      let q = num(h.qty);
+      if (new Date(h.time).getTime() > locationExcelSyncAt && li >= 0 && li < lotBalances.length) lotBalances[li] -= q;
+      if (new Date(h.time).getTime() > batchExcelSyncAt && bi >= 0 && bi < batchBalances.length) batchBalances[bi] -= q;
+    }
+  });
 }
 
-function readRememberedOperator() {
-  try {
-    const raw = localStorage.getItem(ROOM_CFG_KEY) || sessionStorage.getItem(ROOM_CFG_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {}
-  try {
-    const match = document.cookie.split('; ').find(x => x.startsWith('WDI_OPERATOR_LOGIN='));
-    if (match) return JSON.parse(decodeURIComponent(match.slice('WDI_OPERATOR_LOGIN='.length)));
-  } catch (e) {}
-  return {};
-}
-function rememberOperatorLogin(data) {
-  try { localStorage.setItem(ROOM_CFG_KEY, JSON.stringify(data)); } catch(e) {}
-  try { sessionStorage.setItem(ROOM_CFG_KEY, JSON.stringify(data)); } catch(e) {}
-  try { if (location.protocol === 'https:') document.cookie = 'WDI_OPERATOR_LOGIN=' + encodeURIComponent(JSON.stringify(data)) + '; Max-Age=31536000; Path=/; SameSite=Lax; Secure'; } catch(e) {}
-}
 function loadRoomConfigFromUrlOrStorage() {
-  let saved = readRememberedOperator();
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(ROOM_CFG_KEY) || "{}");
+  } catch (e) {}
 
   let room = FIXED_ROOM_CODE;
   let op = clean(saved.operator);
@@ -1611,12 +1635,12 @@ function getRoomEndpoint() {
 
 function saveRoomConfig() {
   try {
-    rememberOperatorLogin({
+    localStorage.setItem(ROOM_CFG_KEY, JSON.stringify({
       room: clean($("roomCode").value).toUpperCase(),
       operator: clean($("operatorName").value),
       mobile: clean($("operatorMobile").value),
       role: currentUserRole
-    });
+    }));
   } catch (e) {}
 }
 
@@ -1669,8 +1693,9 @@ function refreshAllViews(preserveSelection = true) {
   const prevSlipKey = preserveSelection && currentSlip ? slipKey(currentSlip) : null;
   const prevVehicle = $("vehicleSelect").value;
 
-  let vehicles = [...new Set(domestics.map(r => clean(get(r, ["VEHICLENO"]))).filter(Boolean))]
-    .filter(v => domestics.filter(r => same(get(r, ["VEHICLENO"]), v)).some(r => remaining(r) > 0));
+  // Show EVERY unique vehicle in the latest Domestics workbook.
+  // Previous cloud loading history must not hide vehicles from this dropdown.
+  let vehicles = [...new Set(domestics.map(r => clean(get(r, ["VEHICLENO"]))).filter(Boolean))];
   vehicles.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
   let sel = $("vehicleSelect");
@@ -1839,10 +1864,10 @@ async function pullLiveState(manual = false) {
         workbookVersion = remoteVer;
         fingerprint = remoteFp;
         domestics = remoteWb.domestics || [];
-        locations = remoteWb.locations || [];
-        batches = remoteWb.batches || [];
-        initialLotBalances = locations.map(r => getLocationBalance(r));
-        initialBatchBalances = batches.map(r => getBatchBalance(r));
+        if (!locationExcelSyncAt) locations = remoteWb.locations || [];
+        if (!batchExcelSyncAt) batches = remoteWb.batches || [];
+        if (!locationExcelSyncAt) initialLotBalances = remoteWb.initialLotBalances || locations.map(r => getLocationBalance(r));
+        if (!batchExcelSyncAt) initialBatchBalances = remoteWb.initialBatchBalances || batches.map(r => getBatchBalance(r));
         appliedEventIds = new Set(history.map(h => "EV-" + h.id));
         changed = true;
       }
@@ -2449,10 +2474,10 @@ function ingestLiveWorkbookPayload(payload, fromCloud = false) {
   workbookVersion = incomingVer;
   fingerprint = payload.fingerprint || fingerprint;
   domestics = payload.domestics;
-  locations = payload.locations || [];
+  if (!locationExcelSyncAt) locations = payload.locations || [];
   batches = payload.batches || [];
-  initialLotBalances = locations.map(r => getLocationBalance(r));
-  initialBatchBalances = batches.map(r => getBatchBalance(r));
+  if (!locationExcelSyncAt) initialLotBalances = payload.initialLotBalances || locations.map(r => getLocationBalance(r));
+  initialBatchBalances = payload.initialBatchBalances || batches.map(r => getBatchBalance(r));
 
   if (Array.isArray(payload.history)) {
     const merged = new Map();
@@ -2646,21 +2671,49 @@ function renderDashboard() {
 
   const uniqueVehicles = [...new Set(domestics.map(r => clean(get(r, ["VEHICLENO", "Vehicle No", "Vehicle Number"]))).filter(Boolean))];
   $("totalSlips").textContent = uniqueVehicles.length;
+  // Gate status is taken ONLY from the latest Domestics rows (not loading history).
+  // 1 / IN / Gate In = entered; 0 / OUT / blank = pending gate entry.
   const inGateVehicles = new Set();
+  const gateFields = ["gatein", "gateentry", "gatestatus", "vehiclestatus", "inout", "status"];
+  function isGateInRow(r) {
+    return Object.entries(r || {}).some(([key, value]) => {
+      const k = norm(key);
+      if (!gateFields.some(f => k.includes(f))) return false;
+      const v = clean(value).toLowerCase().replace(/[_-]+/g, " ").trim();
+      return /^(1|in|gate in|in gate|inside|entered|vehicle in|at gate|gate entry|yes|true)$/.test(v);
+    });
+  }
+  const gateRows = new Map();
   domestics.forEach(r => {
     const vehicle = clean(get(r, ["VEHICLENO", "Vehicle No", "Vehicle Number"]));
     if (!vehicle) return;
-    for (const [key, value] of Object.entries(r || {})) {
-      const k = norm(key);
-      const v = clean(value).toLowerCase().replace(/[_-]+/g, " ").trim();
-      if ((k.includes("gate") || k.includes("vehiclestatus") || k === "status" || k.includes("inout")) &&
-          /^(in|gate in|in gate|inside|entered|vehicle in|at gate|gate entry)$/.test(v)) {
-        inGateVehicles.add(vehicle);
-      }
-    }
+    if (!gateRows.has(vehicle)) gateRows.set(vehicle, []);
+    gateRows.get(vehicle).push(r);
+    if (isGateInRow(r)) inGateVehicles.add(vehicle);
   });
+  const pendingGateVehicles = uniqueVehicles.filter(v => !inGateVehicles.has(v));
   $("gateInVehicles").textContent = inGateVehicles.size;
-  $("pendingSlips").textContent = new Set(domestics.filter(r => remaining(r) > 0).map(r => clean(get(r, ["VEHICLENO"]))).filter(Boolean)).size;
+  $("pendingSlips").textContent = pendingGateVehicles.length;
+  const gateBody = $("gateInReportBody");
+  if (gateBody) {
+    gateBody.replaceChildren();
+    const sortedGate = [...inGateVehicles].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    if (!sortedGate.length) {
+      const tr=document.createElement("tr"),td=document.createElement("td");
+      td.colSpan=5;td.textContent="No Gate In vehicles in current Domestics data";td.style.padding="12px";
+      tr.append(td);gateBody.append(tr);
+    }
+    sortedGate.forEach((v,i) => {
+      const rows=gateRows.get(v)||[];
+      const tr=document.createElement("tr");
+      [i+1,v,"IN",rows.length,rows.reduce((sum,r)=>sum+plan(r),0)].forEach(val=>{
+        const td=document.createElement("td");td.textContent=String(val);
+        td.style.cssText="padding:9px;border-bottom:1px solid #24425a";tr.append(td);
+      });
+      gateBody.append(tr);
+    });
+  }
+  if ($("gatePendingReport")) $("gatePendingReport").textContent = "Pending Gate In (0 / not IN): " + pendingGateVehicles.length;
   $("partialSlips").textContent = partial;
   if ($("completeSlips")) $("completeSlips").textContent = complete;
 
