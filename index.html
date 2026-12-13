@@ -12,7 +12,7 @@ const PERMANENT_ONEDRIVE_WEBHOOK_URL = "https://default5b4308bc4f164e8daab026cc3
 const DOMESTICS_FLOW_URL = "https://default5b4308bc4f164e8daab026cc3b6f4b.ec.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/23/workflows/824d1fcc7147450ab63657efe45e0a6e/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=xhGGLY4ATQ0K_8Fk5oYFOiegaCUlnQ0SvFmLEMg7wtQ";
 
 // 2. Batch Flow URL — Flow Batch fill karo
-const BATCH_FLOW_URL = "https://default5b4308bc4f164e8daab026cc3b6f4b.ec.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/26/workflows/57faa17305aa42c7a0d8c636f7afb320/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=CYrLchN29wqgcyp44mZf4hnFgvxIuOFW6ZOqJ5cW2TE";
+const BATCH_FLOW_URL = "https://default5b4308bc4f164e8daab026cc3b6f4b.ec.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/26/workflows/57faa17305aa42c7a0d8c636363636/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=CYrLchN29wqgcyp44mZf4hnFgvxIuOFW6ZOqJ5cW2TE";
 
 // 3. Location Flow URL — location flow fill karo
 const LOCATION_FLOW_URL = "https://default5b4308bc4f164e8daab026cc3b6f4b.ec.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/08/workflows/86828cc4cd2f4fa4a4e2ce31b2e7f1b9/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=Z6af2s17RNAQSwIPOZfnzBT1VAqlCWAOdGdDnnqpn5c";
@@ -20,8 +20,8 @@ const LOCATION_FLOW_URL = "https://default5b4308bc4f164e8daab026cc3b6f4b.ec.envi
 // Backward-compatible alias
 const LIVE_WORKBOOK_FETCH_URL = DOMESTICS_FLOW_URL;
 
-// Auto refresh interval (ms) — e.g. 20000 = 20 sec
-const LIVE_WORKBOOK_POLL_MS = 300000; // 15 minutes
+// Auto refresh interval (ms)
+const LIVE_WORKBOOK_POLL_MS = 300000;
 
 function isConfiguredFlowUrl(url) {
   const val = String(url || "").trim();
@@ -88,7 +88,6 @@ function extractRowsArray(rawData, preferredKeys = [], depth = 0) {
   }
   if (Array.isArray(rawData.value)) return rawData.value;
 
-  // Power Automate Response may wrap the rows in body/data/result or stringify body.
   for (const key of ["body", "data", "result", "sheets", "outputs"]) {
     if (rawData[key] !== undefined) {
       const rows = extractRowsArray(rawData[key], preferredKeys, depth + 1);
@@ -121,26 +120,26 @@ function normalizeLiveWorkbookResponse(rawData) {
 
 const FLOW_TIMES_KEY = "WDI_FLOW_LAST_SUCCESS_V1";
 let flowLastTimes = (() => { try { return JSON.parse(localStorage.getItem(FLOW_TIMES_KEY) || "{}"); } catch(e) { return {}; } })();
-  let manualFlowStep = 0;
-  let flowSequenceBusy = false;
-  function updateFlowButtons() {
-    ["domesticsFlowBtn","syncWorkbookBtn","batchFlowBtn"].forEach((id,i) => {
-      const btn = document.getElementById(id);
-      if (btn) btn.disabled = flowSequenceBusy;
-    });
-  }
-  function flowStatusText() {
-    return "🟢 Live data synced • " + ["Domestics","Location","Batch"].map(k =>
-      k + ": " + (flowLastTimes[k] ? new Date(flowLastTimes[k]).toLocaleTimeString("en-IN") : "Not run yet")
-    ).join(" | ");
-  }
-  function showFlowLastTimes() { if (document.getElementById("uploadStatus")) showMessage(flowStatusText(),"success"); }
-  setTimeout(() => { updateFlowButtons(); if (Object.keys(flowLastTimes).length) showFlowLastTimes(); },0);
-  function markFlowUpdated(k) {
-    flowLastTimes[k] = Date.now();
-    try { localStorage.setItem(FLOW_TIMES_KEY, JSON.stringify(flowLastTimes)); } catch(e) {}
-    showFlowLastTimes();
-  }
+let manualFlowStep = 0;
+let flowSequenceBusy = false;
+function updateFlowButtons() {
+  ["domesticsFlowBtn","syncWorkbookBtn","batchFlowBtn"].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (btn) btn.disabled = flowSequenceBusy;
+  });
+}
+function flowStatusText() {
+  return "🟢 Live data synced • " + ["Domestics","Location","Batch"].map(k =>
+    k + ": " + (flowLastTimes[k] ? new Date(flowLastTimes[k]).toLocaleTimeString("en-IN") : "Not run yet")
+  ).join(" | ");
+}
+function showFlowLastTimes() { if (document.getElementById("uploadStatus")) showMessage(flowStatusText(),"success"); }
+setTimeout(() => { updateFlowButtons(); if (Object.keys(flowLastTimes).length) showFlowLastTimes(); },0);
+function markFlowUpdated(k) {
+  flowLastTimes[k] = Date.now();
+  try { localStorage.setItem(FLOW_TIMES_KEY, JSON.stringify(flowLastTimes)); } catch(e) {}
+  showFlowLastTimes();
+}
 async function callSingleFlowEndpoint(url, actionName) {
   const res = await fetch(url, {
     method: "POST",
@@ -169,7 +168,6 @@ async function fetchLiveWorkbookFromCloud(manual = false, fetchParts = {}) {
   const domUrl = isConfiguredFlowUrl(DOMESTICS_FLOW_URL) ? String(DOMESTICS_FLOW_URL).trim() : "";
   const batUrl = isConfiguredFlowUrl(BATCH_FLOW_URL) ? String(BATCH_FLOW_URL).trim() : "";
   const locUrl = isConfiguredFlowUrl(LOCATION_FLOW_URL) ? String(LOCATION_FLOW_URL).trim() : "";
-  // Default behavior keeps compatibility; callers can select only the required table flows.
   const fetchDomestics = fetchParts.domestics !== false;
   const fetchBatch = fetchParts.batch !== false;
   const fetchLocation = fetchParts.location !== false;
@@ -197,7 +195,7 @@ async function fetchLiveWorkbookFromCloud(manual = false, fetchParts = {}) {
         const rows = parsedDom?.domestics?.length ? parsedDom.domestics : extractRowsArray(dJson, ["domestics", "Domestics", "value"]);
         if (rows.length) {
           nextDom = rows;
-            markFlowUpdated("Domestics");
+          markFlowUpdated("Domestics");
           activeParts.push(`Domestics (${rows.length})`);
         }
         if (parsedDom?.workbookName) nextWbName = parsedDom.workbookName;
@@ -215,7 +213,7 @@ async function fetchLiveWorkbookFromCloud(manual = false, fetchParts = {}) {
         if (rows.length) {
           nextBat = rows;
           batchExcelSyncAt = Date.now();
-          localStorage.setItem("WDI_BATCH_EXCEL_SYNC_AT", String(batchExcelSyncAt));
+          try { localStorage.setItem("WDI_BATCH_EXCEL_SYNC_AT", String(batchExcelSyncAt)); } catch(e) {}
           markFlowUpdated("Batch");
           activeParts.push(`Batch (${rows.length})`);
         }
@@ -228,7 +226,6 @@ async function fetchLiveWorkbookFromCloud(manual = false, fetchParts = {}) {
 
     if (locUrl && fetchLocation) {
       try {
-        // Show a clear waiting state while the Location Flow reads and returns Excel rows.
         locationFlowLoading = true;
         showMessage("⏳ Location Flow se data aa raha hai... Please wait. Location load hote hi lots automatically show honge.", "warn");
         if (currentSlip) $("lots").replaceChildren(empty("Location data loading... Please wait."));
@@ -238,12 +235,12 @@ async function fetchLiveWorkbookFromCloud(manual = false, fetchParts = {}) {
         if (rows.length) {
           nextLoc = rows;
           locationExcelSyncAt = Date.now();
-          localStorage.setItem("WDI_LOCATION_EXCEL_SYNC_AT", String(locationExcelSyncAt));
+          try { localStorage.setItem("WDI_LOCATION_EXCEL_SYNC_AT", String(locationExcelSyncAt)); } catch(e) {}
           markFlowUpdated("Location");
           activeParts.push(`Location (${rows.length})`);
         }
         if (!rows.length) errors.push("Location: Flow returned no rows; old Location data retained");
-          if (parsedLoc?.workbookVersion) nextVersion = parsedLoc.workbookVersion;
+        if (parsedLoc?.workbookVersion) nextVersion = parsedLoc.workbookVersion;
       } catch (e) {
         errors.push("Location: " + e.message);
       } finally {
@@ -272,8 +269,6 @@ async function fetchLiveWorkbookFromCloud(manual = false, fetchParts = {}) {
     initialBatchBalances = batches.map(r => getBatchBalance(r));
 
     recomputeBalancesFromInitial();
-    // Keep the currently selected vehicle and slip active during automatic Flow refresh.
-    // refreshAllViews(true) rebinds the selected slip to the newly fetched row objects.
     refreshAllViews(true);
 
     const pendingFlows = [];
@@ -418,6 +413,50 @@ header {
   50% { opacity: 0.4; transform: scale(0.85); }
 }
 
+/* SCREEN NAVIGATION BAR */
+.nav-tabs {
+  max-width: 1520px;
+  margin: 14px auto 0;
+  padding: 0 18px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.nav-tab-btn {
+  flex: 1;
+  min-width: 175px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border-glow);
+  background: rgba(11, 21, 42, 0.85);
+  color: var(--text-muted);
+  font-family: 'Orbitron', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.nav-tab-btn.active {
+  background: linear-gradient(135deg, #0072ff, #00c6ff);
+  color: #020a18;
+  border-color: var(--cyan);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.35);
+}
+
+.nav-badge {
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+}
+
 main {
   max-width: 1520px;
   margin: auto;
@@ -555,7 +594,7 @@ label {
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 12px;
 }
 
@@ -570,7 +609,6 @@ label {
 .kpi:nth-child(2) { border-left: 3px solid var(--crimson); }
 .kpi:nth-child(3) { border-left: 3px solid var(--amber); }
 .kpi:nth-child(4) { border-left: 3px solid var(--emerald); }
-.kpi:nth-child(5) { border-left: 3px solid var(--blue-electric); }
 
 .kpi strong {
   font-family: 'Orbitron', sans-serif;
@@ -791,6 +829,68 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 
 .hidden { display: none !important; }
 
+/* SAVED RECORDS SCREEN CARDS */
+.saved-record-card {
+  background: rgba(8, 18, 38, 0.9);
+  border: 1px solid var(--border-glow);
+  border-left: 4px solid var(--emerald);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.saved-record-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.saved-record-title {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 15px;
+  color: var(--cyan);
+  font-weight: 700;
+}
+
+.saved-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.breakdown-box {
+  background: rgba(5, 12, 26, 0.85);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 11px;
+}
+
+.breakdown-box h4 {
+  margin: 0 0 8px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 11px;
+  color: var(--amber);
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+}
+
+.breakdown-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-bottom: 1px dashed rgba(148, 184, 232, 0.14);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+}
+
+.breakdown-row:last-child { border-bottom: none; }
+
 @media (max-width: 700px) {
   main { padding: 12px; }
   .card { padding: 15px; }
@@ -851,7 +951,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 <div class="login-overlay" id="loginModal">
   <div class="login-box">
     <h2>⚡ YARD OPERATOR LOGIN</h2>
-    <p>Sirf 1 baar apna Mobile Number aur Naam dalein. Room "LOADING" apne aap auto-connect ho jayega.</p>
+    <p>Sirf 1 baar apna Mobile Number aur Naam dalein. Ye aapke mobile me permanent save rahega, bar-bar nahi dalna padega.</p>
 
     <div class="login-fields">
       <div class="field">
@@ -875,7 +975,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
         <input type="password" id="loginAdminPin" maxlength="8" inputmode="numeric" placeholder="Admin PIN dalein">
       </div>
 
-      <button class="btn" style="width:100%;margin-top:4px;" onclick="submitOneTimeLogin()">✅ Save & Join Live Room</button>
+      <button class="btn" style="width:100%;margin-top:4px;" onclick="submitOneTimeLogin()">✅ Save Permanently & Join</button>
     </div>
   </div>
 </div>
@@ -883,19 +983,30 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 <header>
   <div class="header-inner">
     <div class="brand">
-      <h1>⚡ WELSPUN SMART LOADING HUD <span style="font-size:11px;padding:2px 8px;border:1px solid var(--cyan);border-radius:6px;-webkit-text-fill-color:var(--cyan);">MULTI-FLOW v25</span></h1>
-      <p>Separate Domestics, Batch & Location Flows | Up to 10 Locations + 10 Batches per loading save | Vehicle-level loading time</p>
+      <h1>⚡ WELSPUN SMART LOADING HUD <span style="font-size:11px;padding:2px 8px;border:1px solid var(--cyan);border-radius:6px;-webkit-text-fill-color:var(--cyan);">MULTI-FLOW v26</span></h1>
+      <p>Permanent Login | Offline Saved Vehicle/Slip Search | Detailed WhatsApp Report</p>
     </div>
     <div class="hud-badges">
       <div class="hud-pill" id="userBadge">👤 NOT LOGGED IN</div>
       <div class="hud-pill demo" id="syncBadge"><span class="pulse-dot"></span> DISCONNECTED</div>
       <div class="hud-pill" id="liveClock">00:00:00 IST</div>
-      <button class="btn secondary" style="padding:6px 11px;font-size:11px;" onclick="openLoginModal()">Switch User / Room</button>
+      <button class="btn secondary" style="padding:6px 11px;font-size:11px;" onclick="openLoginModal()">Switch User</button>
     </div>
   </div>
 </header>
 
-<main>
+<!-- SCREEN SWITCHER TABS -->
+<div class="nav-tabs">
+  <button type="button" class="nav-tab-btn active" id="tabEntryBtn" onclick="switchScreen('entry')">
+    🚛 LOADING ENTRY SCREEN
+  </button>
+  <button type="button" class="nav-tab-btn" id="tabSavedBtn" onclick="switchScreen('saved')">
+    🔍 SAVED SLIP / VEHICLE SEARCH <span class="nav-badge" id="savedCountBadge">0</span>
+  </button>
+</div>
+
+<!-- SCREEN 1: MAIN LOADING ENTRY -->
+<main id="entryScreen">
 
   <!-- 00. MULTI-DEVICE LIVE CLOUD ROOM CONFIG -->
   <section class="card hidden" id="cloudCard">
@@ -933,10 +1044,10 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
     <div class="card-header">
       <h3>01. Live Flow Workbook Sync <span id="roleLockTag" style="font-size:11px;color:var(--amber);margin-left:8px;"></span></h3>
       <div class="upload-row">
-                  <button class="btn" style="background:#1769aa;color:#fff" onclick="manualRunFlow('domestics')" id="domesticsFlowBtn">① Domestics Flow</button>
-          <button class="btn" style="background:#087e69;color:#fff" onclick="manualRunFlow('location')" id="syncWorkbookBtn">② Location Flow</button>
-          <button class="btn" style="background:#8c4ac7;color:#fff" onclick="manualRunFlow('batch')" id="batchFlowBtn">③ Batch Flow</button>
-<button class="btn danger hidden" id="adminResetBtn" onclick="resetView()">Reset Screen</button>
+        <button class="btn" style="background:#1769aa;color:#fff" onclick="manualRunFlow('domestics')" id="domesticsFlowBtn">① Domestics Flow</button>
+        <button class="btn" style="background:#087e69;color:#fff" onclick="manualRunFlow('location')" id="syncWorkbookBtn">② Location Flow</button>
+        <button class="btn" style="background:#8c4ac7;color:#fff" onclick="manualRunFlow('batch')" id="batchFlowBtn">③ Batch Flow</button>
+        <button class="btn danger hidden" id="adminResetBtn" onclick="resetView()">Reset Screen</button>
       </div>
     </div>
     <div id="uploadStatus" class="status">
@@ -1012,11 +1123,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
     <div style="height:15px"></div>
     <div id="slipArea" class="empty">Select Vehicle Number to initialize Slip Matrix.</div>
     <div class="note">🔴 Pending &nbsp;&nbsp; 🟡 Selected &nbsp;&nbsp; 🟩 Partial</div>
-
-  
   </section>
-
-
 
   <!-- 04. SLIP DETAILS -->
   <section class="card hidden" id="slipPanel">
@@ -1072,7 +1179,6 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 
     <div class="action-row" style="margin-top:12px;">
       <button class="btn secondary" type="button" id="addAllocationBtn" onclick="addAllocation()">➕ Add Location + Batch</button>
-
       <button class="btn secondary" type="button" onclick="clearEntry()">Clear Entry</button>
       <span id="saveMessage" class="note" style="color:var(--emerald);font-weight:600"></span>
     </div>
@@ -1096,38 +1202,79 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
     <div class="note" id="loadingTimeStatus" aria-live="polite"></div>
   </section>
 
-  <section class="card" id="finalCommitPanel"><button class="btn" id="saveBtn" disabled style="width:100%;padding:16px">✅ Confirm &amp; Commit Loading</button></section>
-  <div id="commitPopup" class="login-overlay hidden" style="z-index:99999" role="dialog" aria-modal="true" aria-labelledby="commitPopupTitle">
-    <div class="login-box" style="max-width:480px">
-      <h2 id="commitPopupTitle">✅ Loading Save Result</h2>
-      <p id="commitPopupText" style="white-space:pre-line;font-size:14px;line-height:1.7"></p>
-      <div class="action-row"><button type="button" class="btn ai-btn" id="whatsappShareBtn" onclick="shareSavedLoading()">📲 Share on WhatsApp</button><button type="button" class="btn secondary" onclick="closeCommitPopup()">Close</button></div>
-    </div>
-  </div>
-  <!-- 08. LIVE DISPATCH HISTORY -->
+  <section class="card" id="finalCommitPanel">
+    <button class="btn" id="saveBtn" disabled style="width:100%;padding:16px">✅ Confirm &amp; Commit Loading</button>
+  </section>
+
+  <!-- Hidden internal history table kept for compatibility -->
   <section class="card hidden" id="historyPanel" style="display:none!important">
     <div class="card-header">
-      <h3>08. Live Dispatch Log (All Mobiles)</h3>
+      <h3>08. Live Dispatch Log</h3>
       <div class="upload-row">
-        <input id="historySearch" placeholder="Filter Slip / Vehicle / Lot / Batch / User..." style="width:260px;min-height:36px">
+        <input id="historySearch" placeholder="Filter..." style="width:260px;min-height:36px">
         <button class="btn secondary" onclick="exportCSV()">Export History CSV</button>
       </div>
     </div>
-
     <div id="historyContent" class="empty">No Loading History Recorded.</div>
   </section>
 
 </main>
 
-<script>
-// No persistent browser storage. App state is session-memory only.
-const localStorage = Object.freeze({getItem:()=>null,setItem:()=>{},removeItem:()=>{}});
+<!-- SCREEN 2: SAVED VEHICLE & SLIP RECORDS (MOBILE LOCAL STORAGE) -->
+<main id="savedRecordsScreen" class="hidden">
+  <section class="card">
+    <div class="card-header">
+      <h3>🔍 Saved Vehicle &amp; Slip Loading Report (Mobile Saved)</h3>
+      <div class="upload-row">
+        <button class="btn secondary" onclick="exportCSV()">📥 Export CSV</button>
+        <button class="btn secondary" onclick="switchScreen('entry')">⬅️ Back to Loading</button>
+      </div>
+    </div>
 
+    <div class="grid" style="margin-bottom:14px;">
+      <div class="field">
+        <label>Vehicle Number ya Slip Number Search Karein</label>
+        <input type="text" id="savedRecordSearchInput" placeholder="e.g. GJ12BZ1234 ya Slip No. dalein..." oninput="renderSavedRecordsScreen()">
+      </div>
+      <div class="field">
+        <label>Saved Vehicles / Slips Filter</label>
+        <select id="savedVehicleQuickSelect" onchange="onSavedQuickSelect()">
+          <option value="">-- Sabhi Saved Records Dekhein --</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="summary" style="justify-content:flex-start;margin-bottom:15px;">
+      <div class="chip">Total Saved Slips: <b id="savedTotalSlipsCount">0</b></div>
+      <div class="chip">Total Saved Vehicles: <b id="savedTotalVehiclesCount">0</b></div>
+      <div class="chip">Total Loaded Pipes: <b id="savedTotalPipesCount" style="color:var(--emerald)">0</b></div>
+    </div>
+
+    <div id="savedRecordsList">
+      <div class="empty">Abhi tak koi complete slip ya vehicle save nahi hui hai.</div>
+    </div>
+  </section>
+</main>
+
+<!-- COMMIT POPUP WITH WHATSAPP SHARE -->
+<div id="commitPopup" class="login-overlay hidden" style="z-index:99999" role="dialog" aria-modal="true" aria-labelledby="commitPopupTitle">
+  <div class="login-box" style="max-width:500px">
+    <h2 id="commitPopupTitle">✅ Loading Save Result</h2>
+    <p id="commitPopupText" style="white-space:pre-line;font-size:13px;line-height:1.65;max-height:58vh;overflow-y:auto"></p>
+    <div class="action-row">
+      <button type="button" class="btn ai-btn" id="whatsappShareBtn" onclick="shareSavedLoading()">📲 Share on WhatsApp</button>
+      <button type="button" class="btn secondary" onclick="closeCommitPopup()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
 "use strict";
 
 const VEHICLE_DRAFT_KEY = "WDI_UNSUBMITTED_VEHICLE_DRAFT_V1";
 const LOCAL_STORE_KEY = "WELSPUN_LIVE_SYNC_LOCAL_V3";
 const ROOM_CFG_KEY = "WELSPUN_LIVE_ROOM_CFG_V3";
+const SAVED_MOBILE_RECORDS_KEY = "WDI_MOBILE_SAVED_RECORDS_V1";
 const ADMIN_SECRET_PIN = "2040";
 const FIXED_ROOM_CODE = "LOADING";
 let currentUserRole = "operator";
@@ -1145,6 +1292,7 @@ function getBatchBalance(row) { return num(get(row, ["Balance"])); }
 let lotBalances = [];
 let batchBalances = [];
 let history = [];
+let mobileSavedRecords = [];
 let appliedEventIds = new Set();
 
 let fingerprint = "";
@@ -1171,6 +1319,19 @@ setInterval(() => {
   const now = new Date();
   $("liveClock").textContent = now.toLocaleTimeString("en-IN", { hour12: false }) + " IST";
 }, 1000);
+
+/* SCREEN SWITCHER */
+function switchScreen(screenName) {
+  const isEntry = screenName === "entry";
+  $("entryScreen").classList.toggle("hidden", !isEntry);
+  $("savedRecordsScreen").classList.toggle("hidden", isEntry);
+  $("tabEntryBtn").classList.toggle("active", isEntry);
+  $("tabSavedBtn").classList.toggle("active", !isEntry);
+  if (!isEntry) {
+    populateSavedQuickDropdown();
+    renderSavedRecordsScreen();
+  }
+}
 
 /* HELPERS */
 function norm(v) {
@@ -1217,7 +1378,13 @@ function clean(v) {
   return v === null || v === undefined ? "" : String(v).trim();
 }
 function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[ch]));
 }
 
 function toDateTimeLocalValue(date) {
@@ -1306,14 +1473,67 @@ function setLoadingNow(id) {
   cacheActiveVehicleTimes();
   updateLoadingDuration();
 }
+
+/* BUILD LOCATION & BATCH BREAKDOWN FOR WHATSAPP & SAVED SCREEN */
+function getEntryBreakdowns(entry) {
+  const locMap = new Map();
+  const batchMap = new Map();
+  const allocs = Array.isArray(entry.allocations) && entry.allocations.length
+    ? entry.allocations
+    : [{ lot: entry.lot || "", batch: entry.batch || "", qty: num(entry.qty) }];
+
+  allocs.forEach(a => {
+    const lk = clean(a.lot);
+    const bk = clean(a.batch);
+    const q = num(a.qty);
+    if (lk) locMap.set(lk, (locMap.get(lk) || 0) + q);
+    if (bk) batchMap.set(bk, (batchMap.get(bk) || 0) + q);
+  });
+
+  return {
+    locations: [...locMap.entries()].map(([name, qty]) => ({ name, qty })),
+    batches: [...batchMap.entries()].map(([name, qty]) => ({ name, qty }))
+  };
+}
+
+function buildWhatsAppReportText(entry) {
+  const { locations: locList, batches: batchList } = getEntryBreakdowns(entry);
+
+  const locLines = locList.length
+    ? locList.map(x => `  • ${x.name}: ${x.qty} Pipes`).join("\n")
+    : `  • ${entry.lot || "—"}: ${entry.qty} Pipes`;
+
+  const batchLines = batchList.length
+    ? batchList.map(x => `  • ${x.name}: ${x.qty} Pipes`).join("\n")
+    : `  • ${entry.batch || "—"}: ${entry.qty} Pipes`;
+
+  return [
+    "*WELSPUN LOADING CONFIRMATION*",
+    `🚛 *Vehicle No:* ${entry.vehicle || "—"}`,
+    `📄 *Slip No:* ${entry.slip || "—"}`,
+    `🧾 *SO No:* ${entry.so || "—"}${entry.soLineItem ? ` (Line: ${entry.soLineItem})` : ""}`,
+    `🏢 *Customer:* ${entry.customer || "—"}`,
+    `📍 *Destination:* ${entry.destination || "—"}`,
+    `📦 *Total Loaded:* ${entry.qty} Pipes`,
+    "",
+    "🏗️ *Location-wise Pipe Qty:*",
+    locLines,
+    "",
+    "🔢 *Batch-wise Pipe Qty:*",
+    batchLines,
+    "",
+    `🕒 *Start:* ${entry.loadingStart ? new Date(entry.loadingStart).toLocaleString("en-IN") : "—"}`,
+    `🏁 *End:* ${entry.loadingEnd ? new Date(entry.loadingEnd).toLocaleString("en-IN") : "—"}`,
+    `👷 *By:* ${entry.user || "—"}`
+  ].join("\n");
+}
+
 let lastSavedShareText = "";
 function showCommitPopup(entry, cloudSaved) {
-  const lines = ["Vehicle: " + entry.vehicle, "Slip: " + entry.slip, "SO: " + entry.so,
-    "Loaded: " + entry.qty + " Pipes", "Location: " + entry.lot, "Batch: " + entry.batch,
-    "Start: " + new Date(entry.loadingStart).toLocaleString("en-IN"),
-    "End: " + new Date(entry.loadingEnd).toLocaleString("en-IN")];
-  lastSavedShareText = "WELSPUN LOADING CONFIRMATION\n" + lines.join("\n");
-  $("commitPopupText").textContent = (cloudSaved ? "Saved to Sup Data successfully.\n\n" : "Saved locally; OneDrive save not confirmed.\n\n") + lines.join("\n");
+  lastSavedShareText = buildWhatsAppReportText(entry);
+  $("commitPopupText").textContent =
+    (cloudSaved ? "✅ Saved to Sup Data & Mobile Storage!\n\n" : "✅ Saved in Mobile Storage (OneDrive sync pending).\n\n") +
+    lastSavedShareText.replace(/\*/g, "");
   $("commitPopup").classList.remove("hidden");
   $("whatsappShareBtn").focus();
 }
@@ -1322,6 +1542,13 @@ function shareSavedLoading() {
   if (!lastSavedShareText) return;
   window.open("https://wa.me/?text=" + encodeURIComponent(lastSavedShareText), "_blank", "noopener,noreferrer");
 }
+function shareRecordById(recordId) {
+  const rec = mobileSavedRecords.find(r => r.id === recordId);
+  if (!rec) return;
+  const text = buildWhatsAppReportText(rec);
+  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener,noreferrer");
+}
+
 function updateLoadingDuration() {
   const start = parseDateTimeLocal($("loadingStartTime")?.value);
   const end = parseDateTimeLocal($("loadingEndTime")?.value);
@@ -1367,8 +1594,6 @@ function same(a, b) {
          clean(b).toLowerCase().replace(/,/g, "").replace(/\s+/g, "");
 }
 
-// Stock rows must belong to the selected Sales Order. Header aliases cover
-// common Excel / Power Automate names (including encoded spaces).
 function soValue(row) {
   return get(row, [
     "SO NO", "SO No", "SO No.", "SO Number", "Sales Order", "SalesOrder",
@@ -1392,7 +1617,6 @@ function normalizeLength(value) {
 function stockRowMatchesSlip(stockRow, slipRow) {
   const slipSO = soValue(slipRow) || get(slipRow, ["SO NO", "SO No", "Sales Order"]);
   const stockSO = soValue(stockRow);
-  // Strict SO match: rows without an SO value are never shown as available stock.
   if (!clean(slipSO) || !clean(stockSO) || !same(stockSO, slipSO)) return false;
 
   const slipSize = get(slipRow, ["Size Class", "SizeClass"]);
@@ -1410,8 +1634,6 @@ function num(v) {
   return Number.isFinite(x) ? x : 0;
 }
 
-// Location sheet balance headers vary between Excel tables / Power Automate outputs.
-// Keep the lookup centralized so the same balance is used in every refresh path.
 function getLocationBalance(row) {
   const value = get(row, [
     "Despatch Pending", "Despatch Pending Qty", "Despatch Pending (Qty)",
@@ -1523,42 +1745,216 @@ function openLoginModal() {
   $("loginRole").value = currentUserRole;
   $("loginAdminPin").value = currentUserRole === "admin" ? ADMIN_SECRET_PIN : "";
   toggleAdminPinField();
-  $("loginModal").classList.remove("hidden");
+  const lm = $("loginModal");
+  if (lm) {
+    lm.style.display = "";
+    lm.classList.remove("hidden");
+  }
+}
+
+function hideLoginModalNow() {
+  const lm = document.getElementById("loginModal");
+  if (lm) {
+    lm.classList.add("hidden");
+    lm.style.display = "none";
+  }
 }
 
 function submitOneTimeLogin() {
-  let mob = clean($("loginMobile").value).replace(/\D/g, "");
-  let name = clean($("loginName").value);
-  let room = FIXED_ROOM_CODE;
-  let role = $("loginRole").value;
-  let pin = clean($("loginAdminPin").value);
+  const mobInput = document.getElementById("loginMobile");
+  const nameInput = document.getElementById("loginName");
+  const roleInput = document.getElementById("loginRole");
+  const pinInput = document.getElementById("loginAdminPin");
+
+  const mob = clean(mobInput ? mobInput.value : "").replace(/\D/g, "");
+  const name = clean(nameInput ? nameInput.value : "");
+  const room = FIXED_ROOM_CODE;
+  const role = roleInput ? roleInput.value : "operator";
+  const pin = clean(pinInput ? pinInput.value : "");
 
   if (mob.length !== 10) {
-    alert("Kripya 10-digit ka sahi Mobile Number dalein.");
-    $("loginMobile").focus();
+    try { alert("Kripya 10-digit ka sahi Mobile Number dalein."); } catch (e) {}
+    if (mobInput) mobInput.focus();
     return;
   }
   if (!name) {
-    alert("Kripya apna Naam dalein.");
-    $("loginName").focus();
+    try { alert("Kripya apna Naam dalein."); } catch (e) {}
+    if (nameInput) nameInput.focus();
     return;
   }
   if (role === "admin" && pin !== ADMIN_SECRET_PIN) {
-    alert("Galat Admin PIN! Sahi PIN dalein ya Yard Operator select karein.");
-    $("loginAdminPin").focus();
+    try { alert("Galat Admin PIN! Sahi PIN dalein ya Yard Operator select karein."); } catch (e) {}
+    if (pinInput) pinInput.focus();
     return;
   }
 
   currentUserRole = role;
-  $("operatorMobile").value = mob;
-  $("operatorName").value = name;
-  $("roomCode").value = room;
+  if ($("operatorMobile")) $("operatorMobile").value = mob;
+  if ($("operatorName")) $("operatorName").value = name;
+  if ($("roomCode")) $("roomCode").value = room;
 
-  applyRoleUI();
-  saveRoomConfig();
-  $("loginModal").classList.add("hidden");
-  connectLiveRoom(false);
-  startLiveWorkbookAutoPoll();
+  try { applyRoleUI(); } catch (e) {}
+  try { saveRoomConfig(); } catch (e) {}
+
+  hideLoginModalNow();
+
+  setTimeout(() => {
+    try { connectLiveRoom(false); } catch (e) {}
+    try { startLiveWorkbookAutoPoll(); } catch (e) {}
+  }, 0);
+}
+
+/* PERMANENT MOBILE SAVED RECORDS MANAGEMENT */
+function loadMobileSavedRecords() {
+  try {
+    const raw = localStorage.getItem(SAVED_MOBILE_RECORDS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        mobileSavedRecords = parsed;
+      }
+    }
+  } catch (e) {}
+  updateSavedBadge();
+}
+
+function saveEntryToMobileRecords(entry) {
+  if (!entry || !entry.id) return;
+  const idx = mobileSavedRecords.findIndex(r => r.id === entry.id);
+  if (idx >= 0) {
+    mobileSavedRecords[idx] = entry;
+  } else {
+    mobileSavedRecords.unshift(entry);
+  }
+  if (mobileSavedRecords.length > 500) {
+    mobileSavedRecords = mobileSavedRecords.slice(0, 500);
+  }
+  try {
+    localStorage.setItem(SAVED_MOBILE_RECORDS_KEY, JSON.stringify(mobileSavedRecords));
+  } catch (e) {}
+  updateSavedBadge();
+}
+
+function deleteSavedMobileRecord(recordId) {
+  if (!confirm("Kya aap is saved record ko mobile se hatana chahte hain?")) return;
+  mobileSavedRecords = mobileSavedRecords.filter(r => r.id !== recordId);
+  try {
+    localStorage.setItem(SAVED_MOBILE_RECORDS_KEY, JSON.stringify(mobileSavedRecords));
+  } catch (e) {}
+  updateSavedBadge();
+  populateSavedQuickDropdown();
+  renderSavedRecordsScreen();
+}
+
+function updateSavedBadge() {
+  const badge = $("savedCountBadge");
+  if (badge) badge.textContent = mobileSavedRecords.length;
+}
+
+function populateSavedQuickDropdown() {
+  const sel = $("savedVehicleQuickSelect");
+  if (!sel) return;
+  const currentVal = sel.value;
+  sel.innerHTML = '<option value="">-- Sabhi Saved Records Dekhein --</option>';
+
+  const vehicles = [...new Set(mobileSavedRecords.map(r => clean(r.vehicle)).filter(Boolean))];
+  vehicles.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  vehicles.forEach(v => addOption(sel, v, `🚛 Vehicle: ${v}`));
+
+  if (currentVal && vehicles.includes(currentVal)) {
+    sel.value = currentVal;
+  }
+}
+
+function onSavedQuickSelect() {
+  const v = $("savedVehicleQuickSelect").value;
+  $("savedRecordSearchInput").value = v;
+  renderSavedRecordsScreen();
+}
+
+function renderSavedRecordsScreen() {
+  const query = clean($("savedRecordSearchInput")?.value).toLowerCase();
+  const listRoot = $("savedRecordsList");
+  if (!listRoot) return;
+
+  const filtered = mobileSavedRecords.filter(rec => {
+    if (!query) return true;
+    const hay = [
+      rec.vehicle,
+      rec.slip,
+      rec.so,
+      rec.customer,
+      rec.destination,
+      rec.lot,
+      rec.batch
+    ].join(" ").toLowerCase();
+    return hay.includes(query);
+  });
+
+  const uniqueVehicles = new Set(filtered.map(r => clean(r.vehicle)).filter(Boolean));
+  const totalPipes = filtered.reduce((sum, r) => sum + num(r.qty), 0);
+
+  $("savedTotalSlipsCount").textContent = filtered.length;
+  $("savedTotalVehiclesCount").textContent = uniqueVehicles.size;
+  $("savedTotalPipesCount").textContent = totalPipes;
+
+  if (!filtered.length) {
+    listRoot.innerHTML = `<div class="empty">${
+      mobileSavedRecords.length
+        ? "Is Vehicle Number ya Slip Number ka koi record nahi mila."
+        : "Abhi tak koi complete slip ya vehicle mobile me save nahi hui hai."
+    }</div>`;
+    return;
+  }
+
+  listRoot.innerHTML = filtered.map(rec => {
+    const { locations: locList, batches: batchList } = getEntryBreakdowns(rec);
+
+    const locRowsHtml = locList.map(l =>
+      `<div class="breakdown-row"><span>📍 ${escapeHtml(l.name)}</span><b style="color:var(--emerald)">${num(l.qty)} Pipes</b></div>`
+    ).join("");
+
+    const batchRowsHtml = batchList.map(b =>
+      `<div class="breakdown-row"><span>🔢 ${escapeHtml(b.name)}</span><b style="color:var(--cyan)">${num(b.qty)} Pipes</b></div>`
+    ).join("");
+
+    return `
+      <div class="saved-record-card">
+        <div class="saved-record-head">
+          <div>
+            <div class="saved-record-title">🚛 ${escapeHtml(rec.vehicle || "—")} &nbsp;|&nbsp; 📄 Slip: ${escapeHtml(rec.slip || "—")}</div>
+            <div class="note" style="margin-top:4px;">
+              Saved: <b>${new Date(rec.time).toLocaleString("en-IN")}</b> &nbsp;|&nbsp;
+              SO: <b>${escapeHtml(rec.so || "—")}</b> &nbsp;|&nbsp;
+              Total Loaded: <b style="color:var(--emerald)">${num(rec.qty)} Pipes</b>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn ai-btn" style="padding:7px 12px;font-size:12px;" onclick="shareRecordById('${escapeHtml(rec.id)}')">📲 WhatsApp Share</button>
+            <button type="button" class="btn danger" onclick="deleteSavedMobileRecord('${escapeHtml(rec.id)}')">Delete</button>
+          </div>
+        </div>
+
+        <div class="details" style="margin-bottom:10px;">
+          <div class="detail"><small>Customer Name</small><strong>${escapeHtml(rec.customer || "—")}</strong></div>
+          <div class="detail"><small>Destination</small><strong>${escapeHtml(rec.destination || "—")}</strong></div>
+          <div class="detail"><small>Size / Length</small><strong>${escapeHtml(rec.sizeClass || "—")} / ${escapeHtml(rec.length || "—")}</strong></div>
+          <div class="detail"><small>Operator</small><strong>${escapeHtml(rec.user || "—")}</strong></div>
+        </div>
+
+        <div class="saved-breakdown-grid">
+          <div class="breakdown-box">
+            <h4>🏗️ Location-Wise Pipe Qty</h4>
+            ${locRowsHtml || '<div class="note">No location details</div>'}
+          </div>
+          <div class="breakdown-box">
+            <h4>🔢 Batch-Wise Pipe Qty</h4>
+            ${batchRowsHtml || '<div class="note">No batch details</div>'}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
 }
 
 function recomputeBalancesFromInitial() {
@@ -1575,7 +1971,6 @@ function recomputeBalancesFromInitial() {
         if (new Date(h.time).getTime() > batchExcelSyncAt && Number.isInteger(bi) && bi >= 0 && bi < batchBalances.length) batchBalances[bi] -= q;
       });
     } else {
-      // Backward compatibility for older single Location + Batch entries.
       let li = num(h.lotIndex);
       let bi = num(h.batchIndex);
       let q = num(h.qty);
@@ -1615,13 +2010,12 @@ function loadRoomConfigFromUrlOrStorage() {
   }
 }
 
-  function startLiveWorkbookAutoPoll() {
-    if (liveWorkbookPollTimer) clearInterval(liveWorkbookPollTimer);
-    // Run all three flows immediately when app starts or restarts.
-    setTimeout(() => { if (!flowSequenceBusy) runAllFlowsSequentially(); }, 100);
-    // Then repeat every five minutes while the app is open.
-    liveWorkbookPollTimer = setInterval(runAllFlowsSequentially, 300000);
-  }
+function startLiveWorkbookAutoPoll() {
+  if (liveWorkbookPollTimer) clearInterval(liveWorkbookPollTimer);
+  setTimeout(() => { if (!flowSequenceBusy) runAllFlowsSequentially(); }, 100);
+  liveWorkbookPollTimer = setInterval(runAllFlowsSequentially, 300000);
+}
+
 function getRoomEndpoint() {
   let room = FIXED_ROOM_CODE;
   let topicBase = `welspun_di_yard_v8_${room.toLowerCase()}`;
@@ -1693,8 +2087,6 @@ function refreshAllViews(preserveSelection = true) {
   const prevSlipKey = preserveSelection && currentSlip ? slipKey(currentSlip) : null;
   const prevVehicle = $("vehicleSelect").value;
 
-  // Show EVERY unique vehicle in the latest Domestics workbook.
-  // Previous cloud loading history must not hide vehicles from this dropdown.
   let vehicles = [...new Set(domestics.map(r => clean(get(r, ["VEHICLENO"]))).filter(Boolean))];
   vehicles.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
@@ -1710,7 +2102,6 @@ function refreshAllViews(preserveSelection = true) {
 
   $("vehicleCount").textContent = vehicles.length;
   $("dashboard").classList.remove("hidden");
-  // History data stays internal; panel is never shown.
 
   renderDashboard();
   renderHistory();
@@ -1766,8 +2157,6 @@ async function base64ToGunzip(b64) {
 }
 
 async function postToNtfyWithRetry(topicUrl, bodyStr, label = "MSG") {
-  // Shared room notifications are secondary to the primary OneDrive save.
-  // Use fewer retries and respect Retry-After to avoid increasing HTTP 429 pressure.
   for (let attempt = 0; attempt < 5; attempt++) {
     const r = await fetch(topicUrl, { method: "POST", body: bodyStr });
     if (r.ok) return;
@@ -1888,7 +2277,6 @@ async function pullLiveState(manual = false) {
 
     if (changed) {
       refreshAllViews(true);
-      let byAdmin = remoteWb && remoteWb.uploadedBy ? ` by ${remoteWb.uploadedBy}` : "";
       showMessage(flowStatusText(), "success");
       setCloudStatus(`Live synced with Room "${ep.room}" at ${new Date().toLocaleTimeString("en-IN")}.`, "success");
     } else if (manual && domestics.length) {
@@ -1926,7 +2314,6 @@ function connectLiveRoom(silent = false) {
 
 function forcePullNow() {
   saveRoomConfig();
-  // This secondary quick-pull control also excludes Location; only Refresh Location calls that Flow.
   fetchLiveWorkbookFromCloud(true, { domestics: true, batch: true, location: false });
   pullLiveState(true);
 }
@@ -2051,12 +2438,6 @@ function showSlip(row) {
   $("slipPlan").textContent = plan(row);
   $("slipRemaining").textContent = remaining(row);
 
-  let so = get(row, ["SO NO"]);
-  let size = get(row, ["Size Class"]);
-  let length = get(row, ["Length"]);
-
-  // Filter both stock sheets against the selected slip's SO first, then
-  // narrow by size/length when those columns are present in the stock row.
   currentLots = locations
     .map((r, i) => ({ r, i }))
     .filter(x => stockRowMatchesSlip(x.r, row) && lotBalances[x.i] > 0);
@@ -2077,7 +2458,6 @@ function showSlip(row) {
     const match = currentBatches.find(x => same(get(x.r, ["Batch", "Batch No", "BatchNo", "Batch Number"]), keepBatchName));
     if (match) $("batchChoice").value = String(match.i);
   }
-  // Rebind in-progress allocations to the refreshed row indexes by Location/Batch names.
   allocationCart = oldCart.map(a => {
     const lotRow = currentLots.find(x => same(get(x.r, ["Lot no.", "Lot No", "LotNo", "Lot", "Lot Number", "Location", "Location Name", "Yard Location"]), a.lot));
     const batchRow = currentBatches.find(x => same(get(x.r, ["Batch", "Batch No", "BatchNo", "Batch Number"]), a.batch));
@@ -2109,7 +2489,7 @@ function renderTiles(id, items, type) {
     const positiveRows = sourceRows.filter(r => same(soValue(r), so) &&
       (type === "lot" ? getLocationBalance(r) : getBatchBalance(r)) > 0).length;
     root.append(empty(so
-      ? `No available ${type} for SO ${so}. (${soRows} SO-matched rows / ${positiveRows} rows with positive balance / ${totalRows} total rows). Check Location sheet SO and balance column headers.`
+      ? `No available ${type} for SO ${so}. (${soRows} SO-matched rows / ${positiveRows} rows with positive balance / ${totalRows} total rows).`
       : "Selected slip mein SO No. nahi mila; SO-wise stock filter apply nahi ho sakta."));
     return;
   }
@@ -2164,12 +2544,6 @@ function populateDropdown(id, items, type) {
   sel.disabled = items.length === 0;
 }
 
-function selectedQty(id) {
-  let op = $(id).selectedOptions[0];
-  if (!op || !$(id).value) return null;
-  return num(op.dataset.qty);
-}
-
 function cartTotal() {
   return allocationCart.reduce((sum, a) => sum + num(a.qty), 0);
 }
@@ -2190,20 +2564,6 @@ function saveVehicleDraft() {
   try {
     if (!currentSlip || !allocationCart.length) { localStorage.removeItem(VEHICLE_DRAFT_KEY); return; }
     localStorage.setItem(VEHICLE_DRAFT_KEY, JSON.stringify({ vehicle: get(currentSlip,["VEHICLENO"]), slipKey: slipKey(currentSlip), allocations: allocationCart, start: $("loadingStartTime").value, end: $("loadingEndTime").value }));
-  } catch(e) {}
-}
-function restoreVehicleDraft() {
-  try {
-    const d = JSON.parse(localStorage.getItem(VEHICLE_DRAFT_KEY) || "null");
-    if (!d || !d.slipKey || !Array.isArray(d.allocations)) return;
-    const row = domestics.find(r => slipKey(r) === d.slipKey && remaining(r) > 0);
-    if (!row || !locations.length || !batches.length) return;
-    const v = [...$("vehicleSelect").options].find(o => same(o.value, d.vehicle));
-    if (!v) return;
-    $("vehicleSelect").value = v.value; loadTimesForVehicle(v.value);
-    $("loadingStartTime").value = d.start || ""; $("loadingEndTime").value = d.end || "";
-    currentSlip = row; allocationCart = d.allocations.filter(a => locations[a.lotIndex] && batches[a.batchIndex] && stockRowMatchesSlip(locations[a.lotIndex],row) && stockRowMatchesSlip(batches[a.batchIndex],row));
-    renderSlips(); showSlip(row); updateLoadingDuration();
   } catch(e) {}
 }
 function renderAllocationCart() {
@@ -2232,7 +2592,6 @@ function removeAllocation(index) {
 }
 function addAllocation() {
   if (!currentSlip) { alert("Pehle Vehicle aur Slip select karein."); return; }
-  // On mobile, quantity can be empty until the keyboard loses focus.
   updateLimit();
   const li = Number($("lotChoice").value);
   const bi = Number($("batchChoice").value);
@@ -2316,9 +2675,7 @@ $("loadingQty").addEventListener("input", function () {
   updateSaveButton();
 });
 function updateSaveButton() {
-  const input = $("loadingQty");
   const hasCart = allocationCart.length > 0;
-  const typedQtyValid = !input.disabled && input.value && Number.isInteger(num(input.value)) && num(input.value) > 0 && num(input.value) <= num(input.max);
   $("addAllocationBtn").disabled = isSubmitting;
   $("saveBtn").disabled = isSubmitting || !hasCart || !currentSlip || cartTotal() !== remaining(currentSlip);
 }
@@ -2385,8 +2742,8 @@ function buildSupDataRows() {
     });
     row["Loaded Qty"] = num(h.qty);
     row["Loading Status"] = h.status || "Updated";
-      row["Loading Start"] = h.loadingStart || "";
-      row["Loading End"] = h.loadingEnd || "";
+    row["Loading Start"] = h.loadingStart || "";
+    row["Loading End"] = h.loadingEnd || "";
     return row;
   });
 }
@@ -2508,21 +2865,30 @@ window.addEventListener("storage", function (e) {
   }
 });
 
-/* MULTI-LOCATION / MULTI-BATCH SAVE EVENT — max 10 unique of each */
+/* MULTI-LOCATION / MULTI-BATCH SAVE EVENT */
 $("saveBtn").addEventListener("click", async function () {
   if (!currentSlip || isSubmitting) return;
   if (!allocationCart.length) {
-    alert("Pehle Add Location + Batch se kam se kam ek allocation add karein."); return;
+    alert("Pehle Add Location + Batch se kam se kam ek allocation add karein.");
+    return;
   }
   const totalQty = cartTotal();
   if (!Number.isInteger(totalQty) || totalQty <= 0 || totalQty !== remaining(currentSlip)) {
-    alert("Partial Submit allowed nahi. Puri Remaining Pipe Plan Qty allocate karein."); return;
+    alert("Partial Submit allowed nahi. Puri Remaining Pipe Plan Qty allocate karein.");
+    return;
   }
   isSubmitting = true;
   updateSaveButton();
   try {
-    await pullLiveState(false);
-    // Revalidate every allocation against the latest stock before committing.
+    try {
+      await Promise.race([
+        pullLiveState(false),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Live sync timeout")), 3500))
+      ]);
+    } catch (syncErr) {
+      console.warn("Pre-save pullLiveState skipped/timed out:", syncErr);
+    }
+
     const locUse = new Map();
     const batUse = new Map();
     for (const a of allocationCart) {
@@ -2540,12 +2906,11 @@ $("saveBtn").addEventListener("click", async function () {
       if (q > num(batchBalances[bi])) throw new Error(`Batch ${allocationCart.find(a => Number(a.batchIndex) === bi)?.batch || bi} ka latest balance ${batchBalances[bi]} hai; required ${q}.`);
     }
     if (totalQty !== remaining(currentSlip)) throw new Error(`Full slip required: remaining ${remaining(currentSlip)}, allocated ${totalQty}.`);
-      if (locUse.size > 10 || batUse.size > 10) throw new Error("Maximum 10 Locations and 10 Batches.");
-      for (const a of allocationCart) {
-        if (!stockRowMatchesSlip(locations[a.lotIndex], currentSlip) || !stockRowMatchesSlip(batches[a.batchIndex], currentSlip)) throw new Error("SO/Size/Length mismatch; refresh and reselect.");
-      }
+    if (locUse.size > 10 || batUse.size > 10) throw new Error("Maximum 10 Locations and 10 Batches.");
+    for (const a of allocationCart) {
+      if (!stockRowMatchesSlip(locations[a.lotIndex], currentSlip) || !stockRowMatchesSlip(batches[a.batchIndex], currentSlip)) throw new Error("SO/Size/Length mismatch; refresh and reselect.");
+    }
 
-    // Start timestamp is captured when the first allocation is added for the vehicle.
     if (!$("loadingStartTime").value) {
       $("loadingStartTime").value = toDateTimeLocalValue(new Date());
       cacheActiveVehicleTimes();
@@ -2594,9 +2959,10 @@ $("saveBtn").addEventListener("click", async function () {
       qty: totalQty,
       status: slipStatusText
     };
-    // Keep legacy first indexes for compatibility with older room consumers.
     entry.lotIndex = allocations[0]?.lotIndex ?? -1;
     entry.batchIndex = allocations[0]?.batchIndex ?? -1;
+
+    saveEntryToMobileRecords(entry);
 
     const ev = { id: "EV-" + entryId, type: "ADD", ts: now.getTime(), workbookVersion, entry };
     applyEventRecord(ev);
@@ -2605,8 +2971,7 @@ $("saveBtn").addEventListener("click", async function () {
     refreshAllViews(true);
     const latestSupRow = supDataTableRows[supDataTableRows.length - 1] || null;
     $("saveMessage").textContent = `✔ ${totalQty} Pipes (${uniqueLocs.length} Locations / ${uniqueBatches.length} Batches) saved; OneDrive sync...`;
-    // Save the actual loading row to OneDrive first. A ntfy HTTP 429 must not
-    // prevent Sup Data from receiving the Location/Batch columns.
+
     let oneDriveSaved = false;
     if (latestSupRow && getOneDriveWebhookUrl()) {
       try {
@@ -2615,22 +2980,21 @@ $("saveBtn").addEventListener("click", async function () {
         setOneDriveWebhookStatus(`Row saved to Sup Data: ${uniqueLocs.length} Locations, ${uniqueBatches.length} Batches, ${totalQty} Pipes.`, "success");
       } catch (odErr) {
         setOneDriveWebhookStatus(`OneDrive push error: ${odErr.message}`, "error");
-        $("saveMessage").textContent = `⚠️ Loading locally saved; Sup Data push failed. Please retry after checking the Save Flow.`;
+        $("saveMessage").textContent = `⚠️ Mobile me save ho gaya; Sup Data push failed.`;
       }
     }
     try {
       await appendEventToRoom(ev);
       if (oneDriveSaved) {
-        $("saveMessage").textContent = `✔ ${totalQty} Pipes saved to Sup Data; live room synced.`;
+        $("saveMessage").textContent = `✔ ${totalQty} Pipes saved to Sup Data & Mobile Storage.`;
       }
     } catch (roomErr) {
-      // Do not roll back or mark the OneDrive save as failed because ntfy is rate-limited.
-      const base = oneDriveSaved ? `✔ ${totalQty} Pipes saved to Sup Data.` : `✔ ${totalQty} Pipes saved locally.`;
-      $("saveMessage").textContent = `${base} Shared live-room update delayed (HTTP 429).`;
+      const base = oneDriveSaved ? `✔ ${totalQty} Pipes saved to Sup Data & Mobile.` : `✔ ${totalQty} Pipes saved in Mobile.`;
+      $("saveMessage").textContent = `${base} Shared live-room update delayed.`;
       setCloudStatus(`Sup Data save completed; shared room notification delayed: ${roomErr.message}`, "warn");
     }
     showCommitPopup(entry, oneDriveSaved);
-    if (oneDriveSaved) localStorage.removeItem(VEHICLE_DRAFT_KEY);
+    try { localStorage.removeItem(VEHICLE_DRAFT_KEY); } catch(e) {}
     allocationCart = [];
     renderAllocationCart();
     $("loadingQty").value = "";
@@ -2638,7 +3002,7 @@ $("saveBtn").addEventListener("click", async function () {
     $("batchChoice").value = "";
     updateLimit();
   } catch (err) {
-    setCloudStatus(`Save sync warning (${err.message}). Kept locally; retry sync.`, "error");
+    setCloudStatus(`Save sync warning (${err.message}).`, "error");
     alert(err.message);
   } finally {
     isSubmitting = false;
@@ -2671,8 +3035,7 @@ function renderDashboard() {
 
   const uniqueVehicles = [...new Set(domestics.map(r => clean(get(r, ["VEHICLENO", "Vehicle No", "Vehicle Number"]))).filter(Boolean))];
   $("totalSlips").textContent = uniqueVehicles.length;
-  // Gate status is taken ONLY from the latest Domestics rows (not loading history).
-  // 1 / IN / Gate In = entered; 0 / OUT / blank = pending gate entry.
+
   const inGateVehicles = new Set();
   const gateFields = ["gatein", "gateentry", "gatestatus", "vehiclestatus", "inout", "status"];
   function isGateInRow(r) {
@@ -2810,11 +3173,9 @@ $("loadingEndTime").addEventListener("input", () => {
   updateLoadingDuration();
 });
 
-// Initial vehicle-level time controls (one shared time pair per selected vehicle).
 setDateTimeInputLimits();
 updateLoadingDuration();
 
-/* QUEUE-SAFE UNDO EVENT */
 async function undoLoading(entryId) {
   let h = history.find(x => x.id === entryId);
   if (!h) return;
@@ -2846,18 +3207,26 @@ function csvValue(v) {
 }
 
 function exportCSV() {
-  if (!history.length) {
+  const sourceList = mobileSavedRecords.length ? mobileSavedRecords : history;
+  if (!sourceList.length) {
     alert("No History Available.");
     return;
   }
-  let rows = [["Saved At", "Loading Start", "Loading End", "Loading Duration Minutes", "By", "Vehicle", "Slip", "SO No", "Customer", "Lot", "Batch", "Quantity"]];
-  history.forEach(h => {
+  let rows = [["Saved At", "Loading Start", "Loading End", "By", "Vehicle", "Slip", "SO No", "Customer", "Destination", "Locations", "Batches", "Quantity"]];
+  sourceList.forEach(h => {
     rows.push([
-      new Date(h.time).toLocaleString(),
+      new Date(h.time).toLocaleString("en-IN"),
       h.loadingStart ? new Date(h.loadingStart).toLocaleString("en-IN") : "",
       h.loadingEnd ? new Date(h.loadingEnd).toLocaleString("en-IN") : "",
-      h.loadingDurationMinutes ?? "",
-      h.user || "", h.vehicle, h.slip, h.so, h.customer, h.lot, h.batch, h.qty
+      h.user || "",
+      h.vehicle || "",
+      h.slip || "",
+      h.so || "",
+      h.customer || "",
+      h.destination || "",
+      h.lot || "",
+      h.batch || "",
+      h.qty || 0
     ]);
   });
   let csv = "\ufeff" + rows.map(r => r.map(csvValue).join(",")).join("\r\n");
@@ -2865,30 +3234,9 @@ function exportCSV() {
   let url = URL.createObjectURL(blob);
   let a = document.createElement("a");
   a.href = url;
-  a.download = "Welspun_Live_Loading_History.csv";
+  a.download = "Welspun_Saved_Loading_Records.csv";
   a.click();
   URL.revokeObjectURL(url);
-}
-
-function exportUpdatedWorkbook() {
-  if (!domestics.length || !window.XLSX) {
-    alert("Load workbook first.");
-    return;
-  }
-
-  const sheets = buildUpdatedWorkbookRows();
-  let wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(
-    wb,
-    XLSX.utils.json_to_sheet(sheets.supDataRows.length ? sheets.supDataRows : [{ Info: "No supervisor slip entries yet" }]),
-    "Sup Data"
-  );
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheets.updatedDomestics), "Domestics");
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheets.updatedLocations), "Location");
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheets.updatedBatches), "Batch");
-
-  const baseName = (uploadedWorkbookName || "Dom & Batch location.xlsx").replace(/\.(xlsx|xls)$/i, "");
-  XLSX.writeFile(wb, `${baseName}_Live_Sup_Data.xlsx`);
 }
 
 function resetView() {
@@ -2915,43 +3263,43 @@ function resetView() {
   showMessage("Screen reset.");
 }
 
-  async function runFlowStep(part, manual = true) {
-    const config = {
-      domestics: {id:"domesticsFlowBtn", index:0, parts:{domestics:true,location:false,batch:false}, name:"Domestics"},
-      location: {id:"syncWorkbookBtn", index:1, parts:{domestics:false,location:true,batch:false}, name:"Location"},
-      batch: {id:"batchFlowBtn", index:2, parts:{domestics:false,location:false,batch:true}, name:"Batch"}
-    }[part];
-    if (!config || flowSequenceBusy || isSubmitting || false) return false;
-    flowSequenceBusy = true;
+async function runFlowStep(part, manual = true) {
+  const config = {
+    domestics: {id:"domesticsFlowBtn", index:0, parts:{domestics:true,location:false,batch:false}, name:"Domestics"},
+    location: {id:"syncWorkbookBtn", index:1, parts:{domestics:false,location:true,batch:false}, name:"Location"},
+    batch: {id:"batchFlowBtn", index:2, parts:{domestics:false,location:false,batch:true}, name:"Batch"}
+  }[part];
+  if (!config || flowSequenceBusy || isSubmitting) return false;
+  flowSequenceBusy = true;
+  updateFlowButtons();
+  const button = $(config.id);
+  const oldLabel = button.textContent;
+  button.textContent = "⏳ " + config.name + " Running...";
+  try {
+    const before = flowLastTimes[config.name] || 0;
+    const success = await fetchLiveWorkbookFromCloud(true,config.parts);
+    if (!success || (flowLastTimes[config.name] || 0) <= before) throw new Error("Valid flow data not received");
+    if (domestics.length) refreshAllViews(true);
+    showFlowLastTimes();
+    return true;
+  } catch(e) {
+    showMessage("⚠️ " + config.name + " Flow failed: " + e.message,"error");
+    return false;
+  } finally {
+    button.textContent = oldLabel;
+    flowSequenceBusy = false;
     updateFlowButtons();
-    const button = $(config.id);
-    const oldLabel = button.textContent;
-    button.textContent = "⏳ " + config.name + " Running...";
-    try {
-      const before = flowLastTimes[config.name] || 0;
-      const success = await fetchLiveWorkbookFromCloud(true,config.parts);
-      if (!success || (flowLastTimes[config.name] || 0) <= before) throw new Error("Valid flow data not received");
-      // Every manual flow remains independently available after completion.
-      if (domestics.length) refreshAllViews(true);
-      showFlowLastTimes();
-      return true;
-    } catch(e) {
-      showMessage("⚠️ " + config.name + " Flow failed: " + e.message,"error");
-      return false;
-    } finally {
-      button.textContent = oldLabel;
-      flowSequenceBusy = false;
-      updateFlowButtons();
-    }
   }
-  async function manualRunFlow(part) { return runFlowStep(part,true); }
-  async function manualSyncWorkbook() { return manualRunFlow("location"); }
-  async function runAllFlowsSequentially() {
-    if (flowSequenceBusy || isSubmitting) return;
-    for (const part of ["domestics","location","batch"]) {
-      await runFlowStep(part,false); // Attempt remaining flows even if one fails.
-    }
+}
+async function manualRunFlow(part) { return runFlowStep(part,true); }
+async function manualSyncWorkbook() { return manualRunFlow("location"); }
+async function runAllFlowsSequentially() {
+  if (flowSequenceBusy || isSubmitting) return;
+  for (const part of ["domestics","location","batch"]) {
+    await runFlowStep(part,false);
   }
+}
+
 function restoreLocalSnapshotIfAvailable() {
   try {
     const liveRaw = localStorage.getItem(LIVE_WORKBOOK_KEY);
@@ -2983,6 +3331,7 @@ function restoreLocalSnapshotIfAvailable() {
   } catch (e) {}
 }
 
+loadMobileSavedRecords();
 renderAllocationCart();
 restoreLocalSnapshotIfAvailable();
 loadOneDriveWebhookConfig();
