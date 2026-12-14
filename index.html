@@ -942,6 +942,17 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
   flex-direction: column;
   gap: 13px;
 }
+
+/* Integrated vehicle photo uploader — portal theme */
+.photo-preview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:10px;margin-top:12px}
+.photo-preview-item{position:relative;width:100%;padding-top:100%;border-radius:9px;overflow:hidden;border:1px solid var(--border-glow);background:rgba(6,14,30,.8)}
+.photo-preview-item img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.photo-size-badge{position:absolute;bottom:4px;left:4px;background:rgba(0,0,0,.78);color:#fff;font-size:10px;padding:3px 5px;border-radius:4px}
+.photo-remove-btn{position:absolute;top:4px;right:4px;background:rgba(255,61,87,.95);color:#fff;border:0;border-radius:50%;width:23px;height:23px;cursor:pointer}
+#photoStatusMessage.success{color:var(--emerald)}
+#photoStatusMessage.error{color:#ff6b81}
+#photoStatusMessage.warn{color:var(--amber)}
+
 </style>
 </head>
 
@@ -1202,6 +1213,35 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
     <div class="note" id="loadingTimeStatus" aria-live="polite"></div>
   </section>
 
+
+  <!-- VEHICLE PHOTO UPLOADER (integrated from vehicle_photo_uploader.html) -->
+  <section class="card" id="vehiclePhotoPanel">
+    <div class="card-header">
+      <h3>📷 Vehicle Dispatch Photos</h3>
+      <span class="note" style="margin:0">Camera / Gallery • OneDrive Upload</span>
+    </div>
+    <div class="grid">
+      <div class="field">
+        <label for="photoVehicleNo">Vehicle Number</label>
+        <input type="text" id="photoVehicleNo" placeholder="Select vehicle above or enter vehicle number" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>Selected Photos</label>
+        <div class="chip" style="justify-content:center"><b id="photoCount">0 Photos (0 MB)</b></div>
+      </div>
+    </div>
+    <div class="action-row">
+      <button type="button" class="btn ai-btn" onclick="document.getElementById('photoCameraInput').click()">📷 Take Camera Photo</button>
+      <button type="button" class="btn secondary" onclick="document.getElementById('photoGalleryInput').click()">📁 Select Multiple Photos</button>
+      <button type="button" class="btn danger" onclick="clearVehiclePhotos()">Clear Photos</button>
+    </div>
+    <input type="file" id="photoCameraInput" accept="image/*" capture="environment" style="display:none">
+    <input type="file" id="photoGalleryInput" multiple accept="image/*" style="display:none">
+    <div class="photo-preview-grid" id="photoPreviewGrid"></div>
+    <div id="photoStatusMessage" class="status" aria-live="polite"></div>
+    <div class="note">Vehicle ki photos ek hi baar select karein. Multiple Slips mein yehi photos poore Vehicle ki sabhi Slips ke saath ek baar final Confirm par OneDrive par upload hongi. Confirmation popup se report aur photos WhatsApp par share kar sakte hain.</div>
+  </section>
+
   <section class="card" id="finalCommitPanel">
     <button class="btn" id="saveBtn" disabled style="width:100%;padding:16px">✅ Confirm &amp; Commit Loading</button>
   </section>
@@ -1262,7 +1302,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
     <h2 id="commitPopupTitle">✅ Loading Save Result</h2>
     <p id="commitPopupText" style="white-space:pre-line;font-size:13px;line-height:1.65;max-height:58vh;overflow-y:auto"></p>
     <div class="action-row">
-      <button type="button" class="btn ai-btn" id="whatsappShareBtn" onclick="shareSavedLoading()">📲 Share on WhatsApp</button>
+      <button type="button" class="btn ai-btn" id="whatsappShareBtn" onclick="shareSavedLoading()">📲 WhatsApp par Data + Photos Share</button>
       <button type="button" class="btn secondary" onclick="closeCommitPopup()">Close</button>
     </div>
   </div>
@@ -1272,6 +1312,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 "use strict";
 
 const VEHICLE_DRAFT_KEY = "WDI_UNSUBMITTED_VEHICLE_DRAFT_V1";
+const VEHICLE_SLIP_DRAFTS_KEY = "WDI_VEHICLE_SLIP_DRAFTS_V2";
 const LOCAL_STORE_KEY = "WELSPUN_LIVE_SYNC_LOCAL_V3";
 const ROOM_CFG_KEY = "WELSPUN_LIVE_ROOM_CFG_V3";
 const SAVED_MOBILE_RECORDS_KEY = "WDI_MOBILE_SAVED_RECORDS_V1";
@@ -1515,6 +1556,7 @@ function buildWhatsAppReportText(entry) {
     `🏢 *Customer:* ${entry.customer || "—"}`,
     `📍 *Destination:* ${entry.destination || "—"}`,
     `📦 *Total Loaded:* ${entry.qty} Pipes`,
+    `📏 *Size Class:* ${entry.sizeClass || "—"}${entry.length ? ` | *Length:* ${entry.length}` : ""}`,
     "",
     "🏗️ *Location-wise Pipe Qty:*",
     locLines,
@@ -1529,18 +1571,79 @@ function buildWhatsAppReportText(entry) {
 }
 
 let lastSavedShareText = "";
-function showCommitPopup(entry, cloudSaved) {
+let lastSavedSharePhotoFiles = [];
+function showCommitPopup(entry, cloudSaved, photoResult = { skipped: true, ok: true, count: 0 }) {
   lastSavedShareText = buildWhatsAppReportText(entry);
-  $("commitPopupText").textContent =
-    (cloudSaved ? "✅ Saved to Sup Data & Mobile Storage!\n\n" : "✅ Saved in Mobile Storage (OneDrive sync pending).\n\n") +
-    lastSavedShareText.replace(/\*/g, "");
+  let headerMsg = cloudSaved
+    ? "✅ Saved to Sup Data & Mobile Storage!\n"
+    : "✅ Saved in Mobile Storage (OneDrive sync pending).\n";
+  if (!photoResult.skipped) {
+    headerMsg += photoResult.ok
+      ? `📷 ${photoResult.count} Vehicle Photo(s) OneDrive par save ho gayi!\n\n`
+      : `⚠️ Vehicle Photo OneDrive upload fail (${photoResult.error}).\n\n`;
+  } else {
+    headerMsg += "\n";
+  }
+  $("commitPopupText").textContent = headerMsg + lastSavedShareText.replace(/\*/g, "");
   $("commitPopup").classList.remove("hidden");
   $("whatsappShareBtn").focus();
 }
 function closeCommitPopup() { $("commitPopup").classList.add("hidden"); }
-function shareSavedLoading() {
+async function shareSavedLoading() {
   if (!lastSavedShareText) return;
-  window.open("https://wa.me/?text=" + encodeURIComponent(lastSavedShareText), "_blank", "noopener,noreferrer");
+  // Keep a snapshot of the committed vehicle photos; the uploader panel is cleared after save.
+  await shareWhatsAppContent(lastSavedShareText, true, lastSavedSharePhotoFiles);
+}
+
+async function shareVehiclePhotosOnWhatsApp() {
+  const vehicleNo = clean($("photoVehicleNo")?.value).toUpperCase();
+  if (!selectedVehiclePhotoFiles.length) {
+    showVehiclePhotoStatus("WhatsApp par bhejne ke liye pehle photos select karein.", "error");
+    return;
+  }
+  const totalKB = selectedVehiclePhotoFiles.reduce((sum, item) => sum + item.sizeKB, 0);
+  const text = `🚛 Vehicle No: ${vehicleNo || "—"}\n📷 Photos: ${selectedVehiclePhotoFiles.length}\n📦 Total Photo Size: ${formatPhotoSize(totalKB)}`;
+  await shareWhatsAppContent(text, true);
+}
+
+function formatPhotoSize(kb) {
+  return kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb} KB`;
+}
+
+async function shareWhatsAppContent(message, includePhotos = false, photoItems = selectedVehiclePhotoFiles) {
+  const vehicleTag = clean($("photoVehicleNo")?.value || $("vehicleSelect")?.value || "Vehicle").replace(/[^A-Za-z0-9_-]/g, "_");
+  const photoFiles = includePhotos ? (photoItems || []).map((item, index) =>
+    new File([item.blob], `${vehicleTag}_Photo_${index + 1}.jpg`, {type: item.blob?.type || "image/jpeg"})
+  ) : [];
+  try {
+    if (photoFiles.length && navigator.share) {
+      let canShareFiles = true;
+      if (typeof navigator.canShare === "function") {
+        try {
+          canShareFiles = navigator.canShare({ files: photoFiles });
+        } catch (e) {
+          canShareFiles = false;
+        }
+      }
+      if (canShareFiles) {
+        try { await navigator.clipboard?.writeText(message); } catch (e) {}
+        await navigator.share({
+          title: "Welspun Loading Confirmation",
+          text: message,
+          files: photoFiles
+        });
+        showVehiclePhotoStatus(`✔ ${photoFiles.length} photo(s) aur report text share ke liye bhej diye gaye hain.`, "success");
+        return;
+      }
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+    console.warn("File sharing unavailable:", err);
+  }
+  window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener,noreferrer");
+  if (photoFiles.length) {
+    showVehiclePhotoStatus("Is browser mein photo attachment share supported nahi hai. WhatsApp khulne ke baad 📎 Attach > Gallery se vehicle photos manually select karein. Report text WhatsApp mein ready hai.", "warn");
+  }
 }
 function shareRecordById(recordId) {
   const rec = mobileSavedRecords.find(r => r.id === recordId);
@@ -2364,6 +2467,33 @@ function hidePanels() {
   ["slipPanel", "lotPanel", "batchPanel", "loadingPanel"].forEach(id => $(id).classList.add("hidden"));
 }
 
+function readVehicleSlipDrafts() {
+  try { return JSON.parse(localStorage.getItem(VEHICLE_SLIP_DRAFTS_KEY) || "{}"); }
+  catch (e) { return {}; }
+}
+function writeVehicleSlipDrafts(data) {
+  try { localStorage.setItem(VEHICLE_SLIP_DRAFTS_KEY, JSON.stringify(data || {})); return true; }
+  catch (e) { alert("Mobile storage full hai. Draft save nahi hua; kuch purane records/photos clear karke retry karein."); return false; }
+}
+function getVehicleSlipDraft(vehicle) {
+  const all = readVehicleSlipDrafts();
+  return all[clean(vehicle).toUpperCase()] || { slips: {} };
+}
+function getSlipDraft(row) {
+  const vehicle = clean(get(row, ["VEHICLENO"])).toUpperCase();
+  const draft = getVehicleSlipDraft(vehicle);
+  return draft.slips?.[slipKey(row)] || null;
+}
+function getVehiclePendingRows(vehicle) {
+  return domestics.filter(r => same(get(r, ["VEHICLENO"]), vehicle) && remaining(r) > 0);
+}
+function getVehicleDraftProgress(vehicle) {
+  const rows = getVehiclePendingRows(vehicle);
+  const draft = getVehicleSlipDraft(vehicle);
+  const done = rows.filter(r => !!draft.slips?.[slipKey(r)]).length;
+  return { rows, done, total: rows.length, allDone: rows.length > 0 && done === rows.length };
+}
+
 function renderSlips() {
   let vehicle = $("vehicleSelect").value;
   let rows = domestics.filter(r => same(get(r, ["VEHICLENO"]), vehicle) && remaining(r) > 0);
@@ -2388,7 +2518,7 @@ function renderSlips() {
     let btn = document.createElement("button");
     let key = slipKey(row);
     btn.className = "slip " + (currentSlip && slipKey(currentSlip) === key ? "selected" : status(row));
-    btn.textContent = getSlipNumber(row) || "No Slip";
+    btn.textContent = (getSlipNumber(row) || "No Slip") + (getSlipDraft(row) ? " ✓ Draft Saved" : "");
     btn.onclick = () => {
       if (!currentSlip || slipKey(currentSlip) !== key) { allocationCart = []; renderAllocationCart(); }
       currentSlip = row;
@@ -2415,8 +2545,14 @@ function addDetail(label, value) {
 function showSlip(row) {
   const keepLotName = $("lotChoice")?.selectedOptions?.[0]?.textContent?.replace(/\s+\(Avail:.*$/, "") || "";
   const keepBatchName = $("batchChoice")?.selectedOptions?.[0]?.textContent?.replace(/\s+\(Avail:.*$/, "") || "";
-  const oldCart = allocationCart.map(a => ({ ...a }));
+  const savedSlipDraft = getSlipDraft(row);
+  const oldCart = (savedSlipDraft?.allocations || allocationCart).map(a => ({ ...a }));
   currentSlip = row;
+  if (savedSlipDraft) {
+    if (savedSlipDraft.start) $("loadingStartTime").value = savedSlipDraft.start;
+    if (savedSlipDraft.end) $("loadingEndTime").value = savedSlipDraft.end;
+  }
+  syncPhotoVehicleNumber();
   $("details").replaceChildren();
 
   [
@@ -2676,8 +2812,23 @@ $("loadingQty").addEventListener("input", function () {
 });
 function updateSaveButton() {
   const hasCart = allocationCart.length > 0;
+  const vehicle = clean($("vehicleSelect")?.value || "").toUpperCase();
+  const progress = vehicle ? getVehicleDraftProgress(vehicle) : { total: 0, done: 0, allDone: false };
+  const multiSlip = progress.total > 1;
+  const currentAlreadyDrafted = !!(currentSlip && getSlipDraft(currentSlip));
+  const currentComplete = !!currentSlip && hasCart && cartTotal() === remaining(currentSlip);
+  const finalReady = multiSlip && progress.allDone;
   $("addAllocationBtn").disabled = isSubmitting;
-  $("saveBtn").disabled = isSubmitting || !hasCart || !currentSlip || cartTotal() !== remaining(currentSlip);
+  if (finalReady) {
+    $("saveBtn").textContent = "✅ Confirm & Save All Slips to OneDrive";
+    $("saveBtn").disabled = isSubmitting;
+  } else if (multiSlip) {
+    $("saveBtn").textContent = "💾 Save Slip on Mobile & Next Slip";
+    $("saveBtn").disabled = isSubmitting || !currentComplete || currentAlreadyDrafted;
+  } else {
+    $("saveBtn").textContent = "✅ Confirm & Commit Loading";
+    $("saveBtn").disabled = isSubmitting || !currentComplete;
+  }
 }
 
 const LIVE_WORKBOOK_KEY = "WELSPUN_LIVE_WORKBOOK_STATE_V15";
@@ -2868,15 +3019,69 @@ window.addEventListener("storage", function (e) {
 /* MULTI-LOCATION / MULTI-BATCH SAVE EVENT */
 $("saveBtn").addEventListener("click", async function () {
   if (!currentSlip || isSubmitting) return;
-  if (!allocationCart.length) {
-    alert("Pehle Add Location + Batch se kam se kam ek allocation add karein.");
+  const vehicle = clean(get(currentSlip, ["VEHICLENO"])).toUpperCase();
+  const progress = getVehicleDraftProgress(vehicle);
+  const multiSlip = progress.total > 1;
+  const currentDraft = getSlipDraft(currentSlip);
+  const isFinalVehicleConfirm = multiSlip && progress.allDone;
+
+  // Multi-slip vehicle: first save each slip locally, one by one. Final click commits all together.
+  if (multiSlip && !isFinalVehicleConfirm) {
+    if (currentDraft) { alert("Is Slip ka draft pehle se mobile mein saved hai. Agli pending Slip select karein."); return; }
+    const totalQty = cartTotal();
+    if (!allocationCart.length || !Number.isInteger(totalQty) || totalQty <= 0 || totalQty !== remaining(currentSlip)) {
+      alert("Is Slip ki poori remaining Pipe Plan Qty allocate karein."); return;
+    }
+    const timeCheck = validateVehicleLoadingTimes();
+    if (!timeCheck.valid) { alert(timeCheck.message); return; }
+    const all = readVehicleSlipDrafts();
+    const vehicleDraft = all[vehicle] || { slips: {} };
+    vehicleDraft.slips = vehicleDraft.slips || {};
+    vehicleDraft.slips[slipKey(currentSlip)] = {
+      slipKey: slipKey(currentSlip),
+      allocations: allocationCart.map(a => ({ ...a, qty: num(a.qty) })),
+      start: $("loadingStartTime").value,
+      end: $("loadingEndTime").value,
+      savedAt: new Date().toISOString()
+    };
+    all[vehicle] = vehicleDraft;
+    if (!writeVehicleSlipDrafts(all)) return;
+    const nextRow = progress.rows.find(r => !vehicleDraft.slips[slipKey(r)]);
+    if (nextRow) {
+      allocationCart = [];
+      currentSlip = nextRow;
+      renderSlips();
+      showSlip(nextRow);
+      $("saveMessage").textContent = `✔ Slip ${getSlipNumber(progress.rows.find(r => slipKey(r) === Object.keys(vehicleDraft.slips).slice(-1)[0])) || ""} ka data mobile mein save ho gaya. Ab next Slip fill karein. (${Object.keys(vehicleDraft.slips).length}/${progress.total})`;
+    } else {
+      allocationCart = [];
+      renderSlips();
+      renderAllocationCart();
+      $("saveMessage").textContent = `✔ Sabhi ${progress.total} Slips ka data mobile mein save hai. Vehicle photos check karein, phir Confirm & Save All Slips par click karein.`;
+      hidePanels();
+    }
+    updateSaveButton();
     return;
   }
-  const totalQty = cartTotal();
-  if (!Number.isInteger(totalQty) || totalQty <= 0 || totalQty !== remaining(currentSlip)) {
-    alert("Partial Submit allowed nahi. Puri Remaining Pipe Plan Qty allocate karein.");
-    return;
+
+  // Build the complete set of slips to commit (one slip or all staged slips).
+  const slipItems = [];
+  if (multiSlip) {
+    const vehicleDraft = getVehicleSlipDraft(vehicle);
+    for (const row of progress.rows) {
+      const d = vehicleDraft.slips?.[slipKey(row)];
+      if (!d) { alert(`Slip ${getSlipNumber(row)} ka data abhi pending hai.`); return; }
+      slipItems.push({ row, allocations: d.allocations || [], start: d.start, end: d.end });
+    }
+  } else {
+    if (!allocationCart.length || cartTotal() !== remaining(currentSlip)) {
+      alert("Pehle is Slip ki poori remaining Pipe Plan Qty allocate karein."); return;
+    }
+    const timeCheck = validateVehicleLoadingTimes();
+    if (!timeCheck.valid) { alert(timeCheck.message); return; }
+    slipItems.push({ row: currentSlip, allocations: allocationCart.map(a => ({ ...a, qty: num(a.qty) })), start: $("loadingStartTime").value, end: $("loadingEndTime").value });
   }
+
   isSubmitting = true;
   updateSaveButton();
   try {
@@ -2885,117 +3090,95 @@ $("saveBtn").addEventListener("click", async function () {
         pullLiveState(false),
         new Promise((_, reject) => setTimeout(() => reject(new Error("Live sync timeout")), 3500))
       ]);
-    } catch (syncErr) {
-      console.warn("Pre-save pullLiveState skipped/timed out:", syncErr);
-    }
+    } catch (syncErr) { console.warn("Pre-save pullLiveState skipped/timed out:", syncErr); }
 
-    const locUse = new Map();
-    const batUse = new Map();
-    for (const a of allocationCart) {
-      const li = Number(a.lotIndex), bi = Number(a.batchIndex), q = num(a.qty);
-      if (!Number.isInteger(li) || !Number.isInteger(bi) || q <= 0 || !locations[li] || !batches[bi]) {
-        throw new Error("Allocation list mein invalid Location / Batch mila. Dobara select karein.");
+    // Validate combined location and batch consumption across every slip before committing any.
+    const combinedLocUse = new Map(), combinedBatUse = new Map();
+    for (const item of slipItems) {
+      const row = item.row;
+      const qty = item.allocations.reduce((sum, a) => sum + num(a.qty), 0);
+      if (!item.allocations.length || qty !== remaining(row)) throw new Error(`Slip ${getSlipNumber(row)}: full remaining quantity allocate nahi hai.`);
+      const timeCheck = validateVehicleLoadingTimes();
+      if (!timeCheck.valid && (!item.start || !item.end)) throw new Error(timeCheck.message);
+      for (const a of item.allocations) {
+        const li = Number(a.lotIndex), bi = Number(a.batchIndex), q = num(a.qty);
+        if (!Number.isInteger(li) || !Number.isInteger(bi) || q <= 0 || !locations[li] || !batches[bi]) throw new Error(`Slip ${getSlipNumber(row)} mein invalid Location / Batch mila.`);
+        if (!stockRowMatchesSlip(locations[li], row) || !stockRowMatchesSlip(batches[bi], row)) throw new Error(`Slip ${getSlipNumber(row)}: SO/Size/Length mismatch; refresh and reselect.`);
+        combinedLocUse.set(li, (combinedLocUse.get(li) || 0) + q);
+        combinedBatUse.set(bi, (combinedBatUse.get(bi) || 0) + q);
       }
-      locUse.set(li, (locUse.get(li) || 0) + q);
-      batUse.set(bi, (batUse.get(bi) || 0) + q);
     }
-    for (const [li, q] of locUse) {
-      if (q > num(lotBalances[li])) throw new Error(`Location ${allocationCart.find(a => Number(a.lotIndex) === li)?.lot || li} ka latest balance ${lotBalances[li]} hai; required ${q}.`);
-    }
-    for (const [bi, q] of batUse) {
-      if (q > num(batchBalances[bi])) throw new Error(`Batch ${allocationCart.find(a => Number(a.batchIndex) === bi)?.batch || bi} ka latest balance ${batchBalances[bi]} hai; required ${q}.`);
-    }
-    if (totalQty !== remaining(currentSlip)) throw new Error(`Full slip required: remaining ${remaining(currentSlip)}, allocated ${totalQty}.`);
-    if (locUse.size > 10 || batUse.size > 10) throw new Error("Maximum 10 Locations and 10 Batches.");
-    for (const a of allocationCart) {
-      if (!stockRowMatchesSlip(locations[a.lotIndex], currentSlip) || !stockRowMatchesSlip(batches[a.batchIndex], currentSlip)) throw new Error("SO/Size/Length mismatch; refresh and reselect.");
-    }
-
-    if (!$("loadingStartTime").value) {
-      $("loadingStartTime").value = toDateTimeLocalValue(new Date());
-      cacheActiveVehicleTimes();
-    }
-    const timeCheck = validateVehicleLoadingTimes();
-    if (!timeCheck.valid) {
-      alert(timeCheck.message);
-      if (!$("loadingStartTime").value || timeCheck.message.includes("Start Time") || timeCheck.message.includes("Start time")) $("loadingStartTime").focus();
-      else $("loadingEndTime").focus();
-      return;
-    }
-    const loadingStart = timeCheck.start;
-    const loadingEnd = timeCheck.end;
-    cacheActiveVehicleTimes();
-    updateLoadingDuration();
+    for (const [li, q] of combinedLocUse) if (q > num(lotBalances[li])) throw new Error(`Location ${get(locations[li], ["Lot no.", "Lot No", "LotNo", "Lot", "Location", "Location Name"])} ka balance kam hai; required ${q}.`);
+    for (const [bi, q] of combinedBatUse) if (q > num(batchBalances[bi])) throw new Error(`Batch ${get(batches[bi], ["Batch", "Batch No", "BatchNo", "Batch Number"])} ka balance kam hai; required ${q}.`);
 
     const now = new Date();
-    const entryId = Date.now() + "-" + Math.random().toString(36).slice(2, 8);
-    const nextLoadedSlip = loaded(currentSlip) + totalQty;
-    const slipPlanVal = plan(currentSlip);
-    const slipStatusText = (slipPlanVal > 0 && nextLoadedSlip >= slipPlanVal) ? "Completed" : "Partial";
-    const allocations = allocationCart.map(a => ({ ...a, qty: num(a.qty) }));
-    const uniqueLocs = [...new Set(allocations.map(a => a.lot))];
-    const uniqueBatches = [...new Set(allocations.map(a => a.batch))];
+    const entries = slipItems.map(item => {
+      const row = item.row;
+      const allocations = item.allocations.map(a => ({ ...a, qty: num(a.qty) }));
+      const qty = allocations.reduce((sum, a) => sum + num(a.qty), 0);
+      const uniqueLocs = [...new Set(allocations.map(a => a.lot))];
+      const uniqueBatches = [...new Set(allocations.map(a => a.batch))];
+      const start = item.start ? new Date(item.start) : now;
+      const end = item.end ? new Date(item.end) : now;
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) throw new Error(`Slip ${getSlipNumber(row)}: Loading time invalid hai.`);
+      const entryId = Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+      const nextLoadedSlip = loaded(row) + qty;
+      const slipPlanVal = plan(row);
+      const entry = {
+        id: entryId, time: now.toISOString(), loadingStart: start.toISOString(), loadingEnd: end.toISOString(),
+        loadingDurationMinutes: Math.round((end - start) / 60000), user: getOperatorLabel(),
+        slipKey: slipKey(row), slip: getSlipNumber(row), so: get(row, ["SO NO"]), soLineItem: get(row, ["SO LINE ITEM"]),
+        vehicle: get(row, ["VEHICLENO"]), customer: get(row, ["Customer"]), destination: get(row, ["Destination"]),
+        sizeClass: get(row, ["Size Class"]), length: get(row, ["Length"]), pipePlan: slipPlanVal, allocations,
+        lot: uniqueLocs.join(", "), batch: uniqueBatches.join(", "), qty,
+        status: (slipPlanVal > 0 && nextLoadedSlip >= slipPlanVal) ? "Completed" : "Partial"
+      };
+      entry.lotIndex = allocations[0]?.lotIndex ?? -1;
+      entry.batchIndex = allocations[0]?.batchIndex ?? -1;
+      return entry;
+    });
 
-    const entry = {
-      id: entryId,
-      time: now.toISOString(),
-      loadingStart: loadingStart.toISOString(),
-      loadingEnd: loadingEnd.toISOString(),
-      loadingDurationMinutes: Math.round((loadingEnd - loadingStart) / 60000),
-      user: getOperatorLabel(),
-      slipKey: slipKey(currentSlip),
-      slip: getSlipNumber(currentSlip),
-      so: get(currentSlip, ["SO NO"]),
-      soLineItem: get(currentSlip, ["SO LINE ITEM"]),
-      vehicle: get(currentSlip, ["VEHICLENO"]),
-      customer: get(currentSlip, ["Customer"]),
-      destination: get(currentSlip, ["Destination"]),
-      sizeClass: get(currentSlip, ["Size Class"]),
-      length: get(currentSlip, ["Length"]),
-      pipePlan: slipPlanVal,
-      allocations,
-      lot: uniqueLocs.join(", "),
-      batch: uniqueBatches.join(", "),
-      qty: totalQty,
-      status: slipStatusText
-    };
-    entry.lotIndex = allocations[0]?.lotIndex ?? -1;
-    entry.batchIndex = allocations[0]?.batchIndex ?? -1;
+    let cloudSavedCount = 0;
+    for (const entry of entries) {
+      saveEntryToMobileRecords(entry);
+      const ev = { id: "EV-" + entry.id, type: "ADD", ts: Date.now(), workbookVersion, entry };
+      applyEventRecord(ev);
+      supDataTableRows = buildSupDataRows();
+      saveLiveWorkbookState(true);
+      const latestSupRow = supDataTableRows[supDataTableRows.length - 1] || null;
+      if (latestSupRow && getOneDriveWebhookUrl()) {
+        try { await pushRowToOneDriveSupData(latestSupRow); cloudSavedCount++; }
+        catch (odErr) { setOneDriveWebhookStatus(`OneDrive push error: ${odErr.message}`, "error"); }
+      }
+      try { await appendEventToRoom(ev); }
+      catch (roomErr) { setCloudStatus(`Shared room update delayed: ${roomErr.message}`, "warn"); }
+    }
 
-    saveEntryToMobileRecords(entry);
-
-    const ev = { id: "EV-" + entryId, type: "ADD", ts: now.getTime(), workbookVersion, entry };
-    applyEventRecord(ev);
-    supDataTableRows = buildSupDataRows();
-    saveLiveWorkbookState(true);
+    let photoUploadResult = { skipped: true, ok: true, count: 0 };
+    // Preserve photo blobs for the WhatsApp share button after the upload panel is reset.
+    lastSavedSharePhotoFiles = selectedVehiclePhotoFiles.map(item => ({ blob: item.blob, sizeKB: item.sizeKB }));
+    if (selectedVehiclePhotoFiles.length) {
+      $("saveMessage").textContent = `⏳ ${selectedVehiclePhotoFiles.length} Vehicle Photos OneDrive par upload ho rahi hain...`;
+      photoUploadResult = await uploadVehiclePhotos(vehicle);
+    }
     refreshAllViews(true);
-    const latestSupRow = supDataTableRows[supDataTableRows.length - 1] || null;
-    $("saveMessage").textContent = `✔ ${totalQty} Pipes (${uniqueLocs.length} Locations / ${uniqueBatches.length} Batches) saved; OneDrive sync...`;
+    const totalPipes = entries.reduce((sum, e) => sum + num(e.qty), 0);
+    const allCloudSaved = cloudSavedCount === entries.length;
+    $("saveMessage").textContent = allCloudSaved
+      ? `✔ ${entries.length} Slip(s), ${totalPipes} Pipes aur vehicle photos OneDrive par save ho gaye.`
+      : `✔ ${entries.length} Slip(s), ${totalPipes} Pipes mobile mein save. OneDrive sync pending/failed.`;
 
-    let oneDriveSaved = false;
-    if (latestSupRow && getOneDriveWebhookUrl()) {
-      try {
-        await pushRowToOneDriveSupData(latestSupRow);
-        oneDriveSaved = true;
-        setOneDriveWebhookStatus(`Row saved to Sup Data: ${uniqueLocs.length} Locations, ${uniqueBatches.length} Batches, ${totalQty} Pipes.`, "success");
-      } catch (odErr) {
-        setOneDriveWebhookStatus(`OneDrive push error: ${odErr.message}`, "error");
-        $("saveMessage").textContent = `⚠️ Mobile me save ho gaya; Sup Data push failed.`;
-      }
+    if (multiSlip) {
+      const all = readVehicleSlipDrafts(); delete all[vehicle]; writeVehicleSlipDrafts(all);
     }
-    try {
-      await appendEventToRoom(ev);
-      if (oneDriveSaved) {
-        $("saveMessage").textContent = `✔ ${totalQty} Pipes saved to Sup Data & Mobile Storage.`;
-      }
-    } catch (roomErr) {
-      const base = oneDriveSaved ? `✔ ${totalQty} Pipes saved to Sup Data & Mobile.` : `✔ ${totalQty} Pipes saved in Mobile.`;
-      $("saveMessage").textContent = `${base} Shared live-room update delayed.`;
-      setCloudStatus(`Sup Data save completed; shared room notification delayed: ${roomErr.message}`, "warn");
-    }
-    showCommitPopup(entry, oneDriveSaved);
     try { localStorage.removeItem(VEHICLE_DRAFT_KEY); } catch(e) {}
+    const report = entries.map(e => buildWhatsAppReportText(e)).join("\n\n--------------------\n\n");
+    showCommitPopup(entries[0], allCloudSaved, photoUploadResult);
+    lastSavedShareText = report;
+    $("commitPopupText").textContent = (allCloudSaved ? "✅ All Slips saved to OneDrive & Mobile Storage!\n" : "✅ All Slips saved in Mobile Storage (OneDrive sync pending).\n") +
+      (photoUploadResult.skipped ? "" : (photoUploadResult.ok ? `📷 ${photoUploadResult.count} Vehicle Photo(s) OneDrive par save ho gayi!\n\n` : `⚠️ Vehicle Photo upload fail (${photoUploadResult.error}).\n\n`)) + report.replace(/\*/g, "");
     allocationCart = [];
+    clearVehiclePhotos();
     renderAllocationCart();
     $("loadingQty").value = "";
     $("lotChoice").value = "";
@@ -3330,6 +3513,199 @@ function restoreLocalSnapshotIfAvailable() {
     showMessage(`Restored local workbook (${domestics.length} slips). Refreshing live flow...`, "success");
   } catch (e) {}
 }
+
+
+/* ================= VEHICLE PHOTO UPLOADER =================
+   Integrated from vehicle_photo_uploader.html.
+   The existing OneDrive Power Automate photo flow is retained.
+*/
+const VEHICLE_PHOTO_WEBHOOK_URL = "https://default5b4308bc4f164e8daab026cc3b6f4b.ec.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/05/workflows/b2bff92eb90e4d14b31888c0b5f0b9c1/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=h1kqEjyPCSHQaeCZZREvp2-tHrk67yvLYK_lNxlD3Wc";
+let selectedVehiclePhotoFiles = [];
+
+function syncPhotoVehicleNumber() {
+  const selected = clean($("vehicleSelect")?.value || "");
+  const input = $("photoVehicleNo");
+  if (input && selected) input.value = selected.toUpperCase();
+}
+
+function showVehiclePhotoStatus(message, type = "warn") {
+  const el = $("photoStatusMessage");
+  if (!el) return;
+  el.textContent = message;
+  el.className = "status " + type;
+}
+
+function hideVehiclePhotoStatus() {
+  const el = $("photoStatusMessage");
+  if (el) { el.textContent = ""; el.className = "status"; }
+}
+
+async function processVehiclePhoto(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Photo read nahi ho payi."));
+    reader.onload = event => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = async () => {
+        try {
+          let width = img.width, height = img.height;
+          const maxDimension = 1800;
+          if (Math.max(width, height) > maxDimension) {
+            const scale = maxDimension / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d");
+          let bestBlob = null;
+          // Aim for a maximum of about 250 KB per photo while retaining the best possible quality.
+          for (let dimensionPass = 0; dimensionPass < 5; dimensionPass++) {
+            canvas.width = width; canvas.height = height;
+            ctx.clearRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            for (let quality = 0.84; quality >= 0.34; quality -= 0.08) {
+              const blob = await new Promise(resolveBlob => canvas.toBlob(resolveBlob, "image/jpeg", quality));
+              if (!blob) throw new Error("Photo compression failed.");
+              bestBlob = blob;
+              if (blob.size <= 250 * 1024) break;
+            }
+            if (bestBlob && bestBlob.size <= 250 * 1024) break;
+            width = Math.round(width * 0.82);
+            height = Math.round(height * 0.82);
+          }
+          resolve({blob: bestBlob, sizeKB: Math.round(bestBlob.size / 1024), previewUrl: URL.createObjectURL(bestBlob)});
+        } catch (err) { reject(err); }
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function addVehiclePhotoFiles(fileList) {
+  const files = Array.from(fileList || []).filter(f => f.type.startsWith("image/"));
+  if (!files.length) return;
+  showVehiclePhotoStatus("Photos optimize ho rahi hain... Please wait.", "warn");
+  try {
+    for (const file of files) selectedVehiclePhotoFiles.push(await processVehiclePhoto(file));
+    renderVehiclePhotoPreviews();
+    hideVehiclePhotoStatus();
+  } catch (err) {
+    showVehiclePhotoStatus("Photo process nahi hui: " + err.message, "error");
+  }
+}
+
+function renderVehiclePhotoPreviews() {
+  const root = $("photoPreviewGrid");
+  if (!root) return;
+  root.replaceChildren();
+  const totalKB = selectedVehiclePhotoFiles.reduce((sum, item) => sum + item.sizeKB, 0);
+  $("photoCount").textContent = `${selectedVehiclePhotoFiles.length} Photos • ${formatPhotoSize(totalKB)} Total`;
+  selectedVehiclePhotoFiles.forEach((item, index) => {
+    const div = document.createElement("div");
+    div.className = "photo-preview-item";
+    const img = document.createElement("img");
+    img.src = item.previewUrl; img.alt = "Vehicle photo preview";
+    const size = document.createElement("span");
+    size.className = "photo-size-badge"; size.textContent = item.sizeKB + " KB";
+    const remove = document.createElement("button");
+    remove.type = "button"; remove.className = "photo-remove-btn"; remove.textContent = "×";
+    remove.setAttribute("aria-label", "Remove photo");
+    remove.addEventListener("click", () => removeVehiclePhoto(index));
+    div.append(img, size, remove);
+    root.append(div);
+  });
+}
+
+function removeVehiclePhoto(index) {
+  const item = selectedVehiclePhotoFiles.splice(index, 1)[0];
+  if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  renderVehiclePhotoPreviews();
+}
+
+function clearVehiclePhotos() {
+  selectedVehiclePhotoFiles.forEach(item => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
+  selectedVehiclePhotoFiles = [];
+  renderVehiclePhotoPreviews();
+  hideVehiclePhotoStatus();
+}
+
+function vehiclePhotoDateString(date = new Date()) {
+  const dd = String(date.getDate()).padStart(2, "0");
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  return `${dd}-${mm}-${date.getFullYear()}`;
+}
+function vehiclePhotoDateTimeString(date = new Date()) {
+  const dd = String(date.getDate()).padStart(2, "0");
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const hh = String(date.getHours()).padStart(2, "0");
+  const min = String(date.getMinutes()).padStart(2, "0");
+  return `${dd}-${mm}-${date.getFullYear()}_${hh}-${min}`;
+}
+function vehiclePhotoBlobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function uploadVehiclePhotos(overrideVehicleNo = "") {
+  const vehicleNo = clean(overrideVehicleNo || $("photoVehicleNo")?.value || $("vehicleSelect")?.value).toUpperCase();
+  if (!selectedVehiclePhotoFiles.length) {
+    return { skipped: true, ok: true, count: 0 };
+  }
+  if (!vehicleNo) {
+    showVehiclePhotoStatus("Pehle Vehicle Number select ya enter karein.", "error");
+    return { skipped: false, ok: false, error: "Vehicle Number missing" };
+  }
+  const date = vehiclePhotoDateString();
+  const dateTime = vehiclePhotoDateTimeString();
+  const totalKB = selectedVehiclePhotoFiles.reduce((sum, item) => sum + item.sizeKB, 0);
+  const perPhotoSizes = selectedVehiclePhotoFiles.map((item, i) => `Photo ${i + 1}: ${item.sizeKB} KB`).join(" | ");
+  showVehiclePhotoStatus(`OneDrive upload ho raha hai: ${selectedVehiclePhotoFiles.length} photos • Total ${formatPhotoSize(totalKB)}. ${perPhotoSizes}`, "warn");
+  try {
+    const files = [];
+    for (let i = 0; i < selectedVehiclePhotoFiles.length; i++) {
+      files.push({
+        fileName: `${vehicleNo}_Pic_${i + 1}_${dateTime}.jpg`,
+        contentBytes: await vehiclePhotoBlobToBase64(selectedVehiclePhotoFiles[i].blob)
+      });
+    }
+    const response = await fetch(VEHICLE_PHOTO_WEBHOOK_URL, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        vehicleNo,
+        folderName: `${vehicleNo}_${date}`,
+        dispatchDate: date,
+        files
+      })
+    });
+    if (!response.ok) throw new Error("Server status: " + response.status);
+    showVehiclePhotoStatus(`✔ OneDrive upload successful: ${selectedVehiclePhotoFiles.length} photos • Total ${formatPhotoSize(totalKB)}. Photos WhatsApp share ke liye screen par rakhi gayi hain.`, "success");
+    return { skipped: false, ok: true, count: selectedVehiclePhotoFiles.length, totalKB };
+  } catch (err) {
+    showVehiclePhotoStatus("❌ Photo upload fail: " + err.message + " | Network / Flow check karein.", "error");
+    return { skipped: false, ok: false, error: err.message };
+  }
+}
+
+$("photoCameraInput").addEventListener("change", async event => {
+  await addVehiclePhotoFiles(event.target.files);
+  event.target.value = "";
+});
+$("photoGalleryInput").addEventListener("change", async event => {
+  await addVehiclePhotoFiles(event.target.files);
+  event.target.value = "";
+});
+$("vehicleSelect").addEventListener("change", syncPhotoVehicleNumber);
+$("photoVehicleNo").addEventListener("input", event => {
+  event.target.value = event.target.value.toUpperCase();
+});
+
 
 loadMobileSavedRecords();
 renderAllocationCart();
