@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WELSPUN SMART LOADING PORTAL — MANUAL LOCATION REFRESH</title>
+<title>WELSPUN SMART LOADING PORTAL — THEMES & BACKUP</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 const PERMANENT_ONEDRIVE_WEBHOOK_URL = "https://default5b4308bc4f164e8daab026cc3b6f4b.ec.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/03/workflows/d9eb4747f86948e1b220eca2bc06cd6d/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=rXcfEAsxZWFaZ6wXDitxpIyHSL9HZo96hdJS4kIUNmY";
@@ -312,6 +312,43 @@ async function fetchLiveWorkbookFromCloud(manual = false, fetchParts = {}) {
   --text-muted: #7f9bc0;
   --shadow-hud: 0 12px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
+
+
+/* User-selectable portal themes */
+body[data-theme="light"] {
+  --bg-void:#eef3f8; --bg-panel:rgba(255,255,255,.96); --bg-card:#f7faff;
+  --border-glow:rgba(37,99,235,.28); --border-subtle:rgba(51,65,85,.16);
+  --cyan:#1d4ed8; --blue-electric:#2563eb; --emerald:#15803d; --emerald-dim:rgba(21,128,61,.12);
+  --amber:#b45309; --amber-dim:rgba(180,83,9,.12); --crimson:#dc2626; --crimson-dim:rgba(220,38,38,.10);
+  --text-main:#172033; --text-muted:#526078; --shadow-hud:0 8px 24px rgba(15,23,42,.10);
+}
+body[data-theme="forest"] {
+  --bg-void:#071a13; --bg-panel:rgba(13,39,29,.94); --bg-card:rgba(21,58,42,.78);
+  --border-glow:rgba(52,211,153,.34); --border-subtle:rgba(167,243,208,.15);
+  --cyan:#6ee7b7; --blue-electric:#10b981; --emerald:#86efac; --emerald-dim:rgba(134,239,172,.14);
+  --amber:#fbbf24; --amber-dim:rgba(251,191,36,.15); --crimson:#fb7185; --crimson-dim:rgba(251,113,133,.15);
+  --text-main:#e6fff2; --text-muted:#9bc9b1; --shadow-hud:0 12px 30px rgba(0,0,0,.42);
+}
+body[data-theme="amber"] {
+  --bg-void:#17110a; --bg-panel:rgba(43,31,18,.95); --bg-card:rgba(64,45,25,.78);
+  --border-glow:rgba(245,158,11,.34); --border-subtle:rgba(253,230,138,.15);
+  --cyan:#fbbf24; --blue-electric:#d97706; --emerald:#a3e635; --emerald-dim:rgba(163,230,53,.13);
+  --amber:#fcd34d; --amber-dim:rgba(252,211,77,.15); --crimson:#fb7185; --crimson-dim:rgba(251,113,133,.15);
+  --text-main:#fff7e6; --text-muted:#d1b98e; --shadow-hud:0 12px 30px rgba(0,0,0,.45);
+}
+body[data-theme="light"] { background-image:linear-gradient(135deg,#edf4fb,#e7edf5); }
+body[data-theme="forest"] { background-image:radial-gradient(circle at 12% 10%,rgba(52,211,153,.10),transparent 40%),linear-gradient(135deg,#071a13,#0b2419); }
+body[data-theme="amber"] { background-image:radial-gradient(circle at 12% 10%,rgba(245,158,11,.10),transparent 40%),linear-gradient(135deg,#17110a,#2b1d10); }
+body[data-theme="light"] header { background:rgba(255,255,255,.96); }
+body[data-theme="forest"] header { background:linear-gradient(135deg,#071a13,#123b2b); }
+body[data-theme="amber"] header { background:linear-gradient(135deg,#17110a,#3a2814); }
+body[data-theme="light"] input, body[data-theme="light"] select { background:#fff; color:#172033; }
+body[data-theme="forest"] input, body[data-theme="forest"] select { background:rgba(5,24,16,.9); color:var(--text-main); }
+body[data-theme="amber"] input, body[data-theme="amber"] select { background:rgba(25,17,9,.9); color:var(--text-main); }
+body[data-theme="light"] .btn { background:linear-gradient(135deg,#2563eb,#38bdf8); color:#fff; border-color:#2563eb; }
+body[data-theme="forest"] .btn { background:linear-gradient(135deg,#047857,#34d399); color:#052016; border-color:#34d399; }
+body[data-theme="amber"] .btn { background:linear-gradient(135deg,#b45309,#f59e0b); color:#211304; border-color:#f59e0b; }
+#themeSelect { width:auto; min-width:132px; min-height:34px; padding:6px 9px; font-size:11px; border-radius:9px; }
 
 * { box-sizing: border-box; }
 
@@ -994,13 +1031,20 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 <header>
   <div class="header-inner">
     <div class="brand">
-      <h1>⚡ WELSPUN SMART LOADING HUD <span style="font-size:11px;padding:2px 8px;border:1px solid var(--cyan);border-radius:6px;-webkit-text-fill-color:var(--cyan);">MULTI-FLOW v26</span></h1>
+      <h1>⚡ WELSPUN SMART LOADING HUD <span style="font-size:11px;padding:2px 8px;border:1px solid var(--cyan);border-radius:6px;-webkit-text-fill-color:var(--cyan);">MULTI-FLOW v27</span></h1>
       <p>Permanent Login | Offline Saved Vehicle/Slip Search | Detailed WhatsApp Report</p>
     </div>
     <div class="hud-badges">
       <div class="hud-pill" id="userBadge">👤 NOT LOGGED IN</div>
       <div class="hud-pill demo" id="syncBadge"><span class="pulse-dot"></span> DISCONNECTED</div>
       <div class="hud-pill" id="liveClock">00:00:00 IST</div>
+      <select id="themeSelect" aria-label="Choose portal theme" title="Change theme">
+        <option value="midnight">🌌 Midnight HUD</option>
+        <option value="light">☀️ Clean Light</option>
+        <option value="forest">🌿 Forest Green</option>
+        <option value="amber">🏭 Industrial Amber</option>
+      </select>
+      <button class="btn secondary" style="padding:6px 11px;font-size:11px;" onclick="exportLoadingRecords()">📥 Export Excel</button>
       <button class="btn secondary" style="padding:6px 11px;font-size:11px;" onclick="openLoginModal()">Switch User</button>
     </div>
   </div>
@@ -1215,7 +1259,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 
 
   <!-- VEHICLE PHOTO UPLOADER (integrated from vehicle_photo_uploader.html) -->
-  <section class="card" id="vehiclePhotoPanel">
+  <section class="card hidden" id="vehiclePhotoPanel">
     <div class="card-header">
       <h3>📷 Vehicle Dispatch Photos</h3>
       <span class="note" style="margin:0">Camera / Gallery • OneDrive Upload</span>
@@ -1239,7 +1283,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
     <input type="file" id="photoGalleryInput" multiple accept="image/*" style="display:none">
     <div class="photo-preview-grid" id="photoPreviewGrid"></div>
     <div id="photoStatusMessage" class="status" aria-live="polite"></div>
-    <div class="note">Vehicle ki photos ek hi baar select karein. Multiple Slips mein yehi photos poore Vehicle ki sabhi Slips ke saath ek baar final Confirm par OneDrive par upload hongi. Confirmation popup se report aur photos WhatsApp par share kar sakte hain.</div>
+    <div class="note">Select ki gayi photos browser ke mobile storage (IndexedDB) mein draft ke roop mein safe rahengi; page dobara kholne par restore hongi. <b>Confirm &amp; Commit Loading</b> click karne par automatically OneDrive par save hongi, aur confirmation popup ke <b>Share on WhatsApp</b> button se report text ke saath photos bhi direct share ho jayengi.</div>
   </section>
 
   <section class="card" id="finalCommitPanel">
@@ -1302,7 +1346,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
     <h2 id="commitPopupTitle">✅ Loading Save Result</h2>
     <p id="commitPopupText" style="white-space:pre-line;font-size:13px;line-height:1.65;max-height:58vh;overflow-y:auto"></p>
     <div class="action-row">
-      <button type="button" class="btn ai-btn" id="whatsappShareBtn" onclick="shareSavedLoading()">📲 WhatsApp par Data + Photos Share</button>
+      <button type="button" class="btn ai-btn" id="whatsappShareBtn" onclick="shareSavedLoading()">📲 Share on WhatsApp</button>
       <button type="button" class="btn secondary" onclick="closeCommitPopup()">Close</button>
     </div>
   </div>
@@ -1571,7 +1615,6 @@ function buildWhatsAppReportText(entry) {
 }
 
 let lastSavedShareText = "";
-let lastSavedSharePhotoFiles = [];
 function showCommitPopup(entry, cloudSaved, photoResult = { skipped: true, ok: true, count: 0 }) {
   lastSavedShareText = buildWhatsAppReportText(entry);
   let headerMsg = cloudSaved
@@ -1588,11 +1631,13 @@ function showCommitPopup(entry, cloudSaved, photoResult = { skipped: true, ok: t
   $("commitPopup").classList.remove("hidden");
   $("whatsappShareBtn").focus();
 }
-function closeCommitPopup() { $("commitPopup").classList.add("hidden"); }
+function closeCommitPopup() {
+  $("commitPopup").classList.add("hidden");
+  clearVehiclePhotos();
+}
 async function shareSavedLoading() {
   if (!lastSavedShareText) return;
-  // Keep a snapshot of the committed vehicle photos; the uploader panel is cleared after save.
-  await shareWhatsAppContent(lastSavedShareText, true, lastSavedSharePhotoFiles);
+  await shareWhatsAppContent(lastSavedShareText, true);
 }
 
 async function shareVehiclePhotosOnWhatsApp() {
@@ -1610,10 +1655,10 @@ function formatPhotoSize(kb) {
   return kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb} KB`;
 }
 
-async function shareWhatsAppContent(message, includePhotos = false, photoItems = selectedVehiclePhotoFiles) {
+async function shareWhatsAppContent(message, includePhotos = false) {
   const vehicleTag = clean($("photoVehicleNo")?.value || $("vehicleSelect")?.value || "Vehicle").replace(/[^A-Za-z0-9_-]/g, "_");
-  const photoFiles = includePhotos ? (photoItems || []).map((item, index) =>
-    new File([item.blob], `${vehicleTag}_Photo_${index + 1}.jpg`, {type: item.blob?.type || "image/jpeg"})
+  const photoFiles = includePhotos ? selectedVehiclePhotoFiles.map((item, index) =>
+    new File([item.blob], `${vehicleTag}_Photo_${index + 1}.jpg`, {type: "image/jpeg"})
   ) : [];
   try {
     if (photoFiles.length && navigator.share) {
@@ -1642,7 +1687,7 @@ async function shareWhatsAppContent(message, includePhotos = false, photoItems =
   }
   window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener,noreferrer");
   if (photoFiles.length) {
-    showVehiclePhotoStatus("Is browser mein photo attachment share supported nahi hai. WhatsApp khulne ke baad 📎 Attach > Gallery se vehicle photos manually select karein. Report text WhatsApp mein ready hai.", "warn");
+    showVehiclePhotoStatus("Is browser mein direct photo attachment supported nahi hai. WhatsApp khulne ke baad 📎 Attach > Gallery se photos jodein.", "warn");
   }
 }
 function shareRecordById(recordId) {
@@ -2437,7 +2482,15 @@ function copyShareLink() {
 /* VEHICLE & UI RENDERING */
 $("vehicleSelect").addEventListener("change", function () {
   currentSlip = null;
+  $("vehiclePhotoPanel").classList.add("hidden");
   loadTimesForVehicle(this.value, !activeTimeVehicleKey);
+  const existingVehicleDraft = getVehicleSlipDraft(this.value);
+  if (existingVehicleDraft.start) $("loadingStartTime").value = existingVehicleDraft.start;
+  if (existingVehicleDraft.end) $("loadingEndTime").value = existingVehicleDraft.end;
+  const timeAlreadySet = !!(existingVehicleDraft.start && existingVehicleDraft.end);
+  $("loadingStartTime").readOnly = timeAlreadySet;
+  $("loadingEndTime").readOnly = timeAlreadySet;
+  document.querySelectorAll('[onclick^="setLoadingNow"]').forEach(btn => btn.disabled = timeAlreadySet);
   renderSlips();
   hidePanels();
   updateVehicleSummary();
@@ -2548,10 +2601,13 @@ function showSlip(row) {
   const savedSlipDraft = getSlipDraft(row);
   const oldCart = (savedSlipDraft?.allocations || allocationCart).map(a => ({ ...a }));
   currentSlip = row;
-  if (savedSlipDraft) {
-    if (savedSlipDraft.start) $("loadingStartTime").value = savedSlipDraft.start;
-    if (savedSlipDraft.end) $("loadingEndTime").value = savedSlipDraft.end;
-  }
+  const vehicleDraftTimes = getVehicleSlipDraft(clean(get(row, ["VEHICLENO"])).toUpperCase());
+  if (vehicleDraftTimes.start) $("loadingStartTime").value = vehicleDraftTimes.start;
+  if (vehicleDraftTimes.end) $("loadingEndTime").value = vehicleDraftTimes.end;
+  const timeAlreadySet = !!(vehicleDraftTimes.start && vehicleDraftTimes.end);
+  $("loadingStartTime").readOnly = timeAlreadySet;
+  $("loadingEndTime").readOnly = timeAlreadySet;
+  document.querySelectorAll('[onclick^="setLoadingNow"]').forEach(btn => btn.disabled = timeAlreadySet);
   syncPhotoVehicleNumber();
   $("details").replaceChildren();
 
@@ -2814,14 +2870,15 @@ function updateSaveButton() {
   const hasCart = allocationCart.length > 0;
   const vehicle = clean($("vehicleSelect")?.value || "").toUpperCase();
   const progress = vehicle ? getVehicleDraftProgress(vehicle) : { total: 0, done: 0, allDone: false };
-  const multiSlip = progress.total > 1;
+  const multiSlip = progress.total > 0;
   const currentAlreadyDrafted = !!(currentSlip && getSlipDraft(currentSlip));
   const currentComplete = !!currentSlip && hasCart && cartTotal() === remaining(currentSlip);
   const finalReady = multiSlip && progress.allDone;
   $("addAllocationBtn").disabled = isSubmitting;
   if (finalReady) {
+    $("vehiclePhotoPanel").classList.remove("hidden");
     $("saveBtn").textContent = "✅ Confirm & Save All Slips to OneDrive";
-    $("saveBtn").disabled = isSubmitting;
+    $("saveBtn").disabled = isSubmitting || selectedVehiclePhotoFiles.length === 0;
   } else if (multiSlip) {
     $("saveBtn").textContent = "💾 Save Slip on Mobile & Next Slip";
     $("saveBtn").disabled = isSubmitting || !currentComplete || currentAlreadyDrafted;
@@ -3021,9 +3078,12 @@ $("saveBtn").addEventListener("click", async function () {
   if (!currentSlip || isSubmitting) return;
   const vehicle = clean(get(currentSlip, ["VEHICLENO"])).toUpperCase();
   const progress = getVehicleDraftProgress(vehicle);
-  const multiSlip = progress.total > 1;
+  const multiSlip = progress.total > 0;
   const currentDraft = getSlipDraft(currentSlip);
   const isFinalVehicleConfirm = multiSlip && progress.allDone;
+
+  if (multiSlip && !progress.allDone) $("vehiclePhotoPanel").classList.add("hidden");
+  if (isFinalVehicleConfirm) $("vehiclePhotoPanel").classList.remove("hidden");
 
   // Multi-slip vehicle: first save each slip locally, one by one. Final click commits all together.
   if (multiSlip && !isFinalVehicleConfirm) {
@@ -3037,11 +3097,16 @@ $("saveBtn").addEventListener("click", async function () {
     const all = readVehicleSlipDrafts();
     const vehicleDraft = all[vehicle] || { slips: {} };
     vehicleDraft.slips = vehicleDraft.slips || {};
+    // Start/End time belong to the vehicle, not to each individual slip.
+    if (!vehicleDraft.start || !vehicleDraft.end) {
+      const timeCheck = validateVehicleLoadingTimes();
+      if (!timeCheck.valid) { alert(timeCheck.message); return; }
+      vehicleDraft.start = $("loadingStartTime").value;
+      vehicleDraft.end = $("loadingEndTime").value;
+    }
     vehicleDraft.slips[slipKey(currentSlip)] = {
       slipKey: slipKey(currentSlip),
       allocations: allocationCart.map(a => ({ ...a, qty: num(a.qty) })),
-      start: $("loadingStartTime").value,
-      end: $("loadingEndTime").value,
       savedAt: new Date().toISOString()
     };
     all[vehicle] = vehicleDraft;
@@ -3057,21 +3122,33 @@ $("saveBtn").addEventListener("click", async function () {
       allocationCart = [];
       renderSlips();
       renderAllocationCart();
-      $("saveMessage").textContent = `✔ Sabhi ${progress.total} Slips ka data mobile mein save hai. Vehicle photos check karein, phir Confirm & Save All Slips par click karein.`;
+      $("saveMessage").textContent = `✔ Sabhi ${progress.total} Slips ka data complete hai. Ab vehicle ki kam se kam 1 photo lein/upload karein, phir final Confirm karein.`;
       hidePanels();
+      $("vehiclePhotoPanel").classList.remove("hidden");
+      $("photoVehicleNo").value = vehicle;
+      syncPhotoVehicleNumber();
     }
     updateSaveButton();
     return;
   }
 
-  // Build the complete set of slips to commit (one slip or all staged slips).
+  // Photos are mandatory: no slip data is committed without a vehicle photo.
+  if (!selectedVehiclePhotoFiles.length) {
+    $("vehiclePhotoPanel").classList.remove("hidden");
+    showVehiclePhotoStatus("Save se pehle kam se kam 1 vehicle photo lena/upload karna zaroori hai.", "error");
+    $("vehiclePhotoPanel").scrollIntoView({ behavior: "smooth", block: "center" });
+    alert("Vehicle ki kam se kam 1 photo lena zaroori hai. Photo ke bina koi data save nahi hoga.");
+    return;
+  }
+
+  // Build the complete set of slips to commit (all staged slips for this vehicle).
   const slipItems = [];
   if (multiSlip) {
     const vehicleDraft = getVehicleSlipDraft(vehicle);
     for (const row of progress.rows) {
       const d = vehicleDraft.slips?.[slipKey(row)];
       if (!d) { alert(`Slip ${getSlipNumber(row)} ka data abhi pending hai.`); return; }
-      slipItems.push({ row, allocations: d.allocations || [], start: d.start, end: d.end });
+      slipItems.push({ row, allocations: d.allocations || [], start: vehicleDraft.start, end: vehicleDraft.end });
     }
   } else {
     if (!allocationCart.length || cartTotal() !== remaining(currentSlip)) {
@@ -3098,8 +3175,7 @@ $("saveBtn").addEventListener("click", async function () {
       const row = item.row;
       const qty = item.allocations.reduce((sum, a) => sum + num(a.qty), 0);
       if (!item.allocations.length || qty !== remaining(row)) throw new Error(`Slip ${getSlipNumber(row)}: full remaining quantity allocate nahi hai.`);
-      const timeCheck = validateVehicleLoadingTimes();
-      if (!timeCheck.valid && (!item.start || !item.end)) throw new Error(timeCheck.message);
+      if (!item.start || !item.end) throw new Error("Vehicle ke Start aur End Time ek baar enter karein.");
       for (const a of item.allocations) {
         const li = Number(a.lotIndex), bi = Number(a.batchIndex), q = num(a.qty);
         if (!Number.isInteger(li) || !Number.isInteger(bi) || q <= 0 || !locations[li] || !batches[bi]) throw new Error(`Slip ${getSlipNumber(row)} mein invalid Location / Batch mila.`);
@@ -3112,7 +3188,8 @@ $("saveBtn").addEventListener("click", async function () {
     for (const [bi, q] of combinedBatUse) if (q > num(batchBalances[bi])) throw new Error(`Batch ${get(batches[bi], ["Batch", "Batch No", "BatchNo", "Batch Number"])} ka balance kam hai; required ${q}.`);
 
     const now = new Date();
-    const entries = slipItems.map(item => {
+    const baseMs = now.getTime();
+    const entries = slipItems.map((item, idx) => {
       const row = item.row;
       const allocations = item.allocations.map(a => ({ ...a, qty: num(a.qty) }));
       const qty = allocations.reduce((sum, a) => sum + num(a.qty), 0);
@@ -3121,11 +3198,12 @@ $("saveBtn").addEventListener("click", async function () {
       const start = item.start ? new Date(item.start) : now;
       const end = item.end ? new Date(item.end) : now;
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) throw new Error(`Slip ${getSlipNumber(row)}: Loading time invalid hai.`);
-      const entryId = Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+      const entryId = `${baseMs + idx}-${idx}-${Math.random().toString(36).slice(2, 7)}`;
+      const entryTime = new Date(baseMs + idx).toISOString();
       const nextLoadedSlip = loaded(row) + qty;
       const slipPlanVal = plan(row);
       const entry = {
-        id: entryId, time: now.toISOString(), loadingStart: start.toISOString(), loadingEnd: end.toISOString(),
+        id: entryId, time: entryTime, loadingStart: start.toISOString(), loadingEnd: end.toISOString(),
         loadingDurationMinutes: Math.round((end - start) / 60000), user: getOperatorLabel(),
         slipKey: slipKey(row), slip: getSlipNumber(row), so: get(row, ["SO NO"]), soLineItem: get(row, ["SO LINE ITEM"]),
         vehicle: get(row, ["VEHICLENO"]), customer: get(row, ["Customer"]), destination: get(row, ["Destination"]),
@@ -3138,25 +3216,38 @@ $("saveBtn").addEventListener("click", async function () {
       return entry;
     });
 
-    let cloudSavedCount = 0;
     for (const entry of entries) {
       saveEntryToMobileRecords(entry);
       const ev = { id: "EV-" + entry.id, type: "ADD", ts: Date.now(), workbookVersion, entry };
       applyEventRecord(ev);
-      supDataTableRows = buildSupDataRows();
-      saveLiveWorkbookState(true);
-      const latestSupRow = supDataTableRows[supDataTableRows.length - 1] || null;
-      if (latestSupRow && getOneDriveWebhookUrl()) {
-        try { await pushRowToOneDriveSupData(latestSupRow); cloudSavedCount++; }
-        catch (odErr) { setOneDriveWebhookStatus(`OneDrive push error: ${odErr.message}`, "error"); }
+    }
+
+    supDataTableRows = buildSupDataRows();
+    saveLiveWorkbookState(true);
+
+    let cloudSavedCount = 0;
+    const entryIdToSupRow = new Map();
+    const orderedEntries = [...entries].sort((a, b) => new Date(a.time) - new Date(b.time));
+    const orderedHistory = [...history].sort((a, b) => new Date(a.time) - new Date(b.time));
+
+    orderedHistory.forEach((h, idx) => {
+      if (h && h.id && supDataTableRows[idx]) {
+        entryIdToSupRow.set(h.id, { ...supDataTableRows[idx], "Sr No": idx + 1 });
       }
+    });
+
+    for (const entry of orderedEntries) {
+      const exactSupRow = entryIdToSupRow.get(entry.id);
+      if (exactSupRow && getOneDriveWebhookUrl()) {
+        try { await pushRowToOneDriveSupData(exactSupRow); cloudSavedCount++; }
+        catch (odErr) { setOneDriveWebhookStatus(`OneDrive push error (${entry.slip}): ${odErr.message}`, "error"); }
+      }
+      const ev = { id: "EV-" + entry.id, type: "ADD", ts: Date.now(), workbookVersion, entry };
       try { await appendEventToRoom(ev); }
       catch (roomErr) { setCloudStatus(`Shared room update delayed: ${roomErr.message}`, "warn"); }
     }
 
     let photoUploadResult = { skipped: true, ok: true, count: 0 };
-    // Preserve photo blobs for the WhatsApp share button after the upload panel is reset.
-    lastSavedSharePhotoFiles = selectedVehiclePhotoFiles.map(item => ({ blob: item.blob, sizeKB: item.sizeKB }));
     if (selectedVehiclePhotoFiles.length) {
       $("saveMessage").textContent = `⏳ ${selectedVehiclePhotoFiles.length} Vehicle Photos OneDrive par upload ho rahi hain...`;
       photoUploadResult = await uploadVehiclePhotos(vehicle);
@@ -3178,7 +3269,6 @@ $("saveBtn").addEventListener("click", async function () {
     $("commitPopupText").textContent = (allCloudSaved ? "✅ All Slips saved to OneDrive & Mobile Storage!\n" : "✅ All Slips saved in Mobile Storage (OneDrive sync pending).\n") +
       (photoUploadResult.skipped ? "" : (photoUploadResult.ok ? `📷 ${photoUploadResult.count} Vehicle Photo(s) OneDrive par save ho gayi!\n\n` : `⚠️ Vehicle Photo upload fail (${photoUploadResult.error}).\n\n`)) + report.replace(/\*/g, "");
     allocationCart = [];
-    clearVehiclePhotos();
     renderAllocationCart();
     $("loadingQty").value = "";
     $("lotChoice").value = "";
@@ -3515,12 +3605,101 @@ function restoreLocalSnapshotIfAvailable() {
 }
 
 
+/* ================= THEME + LOCAL EXCEL BACKUP ================= */
+const PORTAL_THEME_KEY = "WELSPUN_PORTAL_THEME_V1";
+function applyPortalTheme(theme) {
+  const allowed = ["midnight", "light", "forest", "amber"];
+  const selected = allowed.includes(theme) ? theme : "midnight";
+  document.body.dataset.theme = selected;
+  const picker = document.getElementById("themeSelect");
+  if (picker) picker.value = selected;
+  try { localStorage.setItem(PORTAL_THEME_KEY, selected); } catch (e) {}
+}
+function initPortalTheme() {
+  let saved = "midnight";
+  try { saved = localStorage.getItem(PORTAL_THEME_KEY) || "midnight"; } catch (e) {}
+  applyPortalTheme(saved);
+  const picker = document.getElementById("themeSelect");
+  if (picker) picker.addEventListener("change", () => applyPortalTheme(picker.value));
+}
+function exportLoadingRecords() {
+  const rows = (mobileSavedRecords || []).map(r => ({
+    "Date & Time": r.time ? new Date(r.time).toLocaleString("en-IN") : "",
+    "Vehicle No": r.vehicle || "", "Slip No": r.slip || "", "SO No": r.so || "",
+    "SO Line Item": r.soLineItem || "", "Customer": r.customer || "", "Destination": r.destination || "",
+    "Size Class": r.sizeClass || "", "Length": r.length || "", "Pipe Plan": r.pipePlan || "",
+    "Loaded Qty": r.qty || 0, "Location": r.lot || "", "Batch": r.batch || "",
+    "Loading Start": r.loadingStart || "", "Loading End": r.loadingEnd || "",
+    "Duration (Minutes)": r.loadingDurationMinutes || 0, "Operator": r.user || "", "Status": r.status || "",
+    "Allocation Details": (r.allocations || []).map(a => `${a.lot || ""} | ${a.batch || ""} | ${a.qty || 0}`).join("; ")
+  }));
+  if (!rows.length) { alert("Export ke liye abhi koi mobile saved loading record nahi hai."); return; }
+  const fileName = `Welspun_Loading_Backup_${new Date().toISOString().slice(0,10)}.xlsx`;
+  if (window.XLSX && XLSX.utils && XLSX.writeFile) {
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Loading Records");
+    XLSX.writeFile(wb, fileName);
+  } else {
+    const keys = Object.keys(rows[0]);
+    const csv = [keys, ...rows.map(r => keys.map(k => r[k]))].map(line => line.map(v => `"${String(v ?? "").replace(/"/g,'""')}"`).join(",")).join("\r\n");
+    const blob = new Blob(["\ufeff" + csv], {type:"text/csv;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = fileName.replace(/\.xlsx$/, ".csv"); a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
 /* ================= VEHICLE PHOTO UPLOADER =================
    Integrated from vehicle_photo_uploader.html.
    The existing OneDrive Power Automate photo flow is retained.
 */
 const VEHICLE_PHOTO_WEBHOOK_URL = "https://default5b4308bc4f164e8daab026cc3b6f4b.ec.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/05/workflows/b2bff92eb90e4d14b31888c0b5f0b9c1/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=h1kqEjyPCSHQaeCZZREvp2-tHrk67yvLYK_lNxlD3Wc";
 let selectedVehiclePhotoFiles = [];
+const VEHICLE_PHOTO_DB_NAME = "WelspunVehiclePhotoDrafts";
+const VEHICLE_PHOTO_DB_STORE = "photoDrafts";
+function openVehiclePhotoDB() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) { reject(new Error("IndexedDB supported nahi hai")); return; }
+    const request = indexedDB.open(VEHICLE_PHOTO_DB_NAME, 1);
+    request.onupgradeneeded = () => { const db = request.result; if (!db.objectStoreNames.contains(VEHICLE_PHOTO_DB_STORE)) db.createObjectStore(VEHICLE_PHOTO_DB_STORE); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Photo database open nahi hua"));
+  });
+}
+async function persistVehiclePhotoDraft() {
+  try {
+    const db = await openVehiclePhotoDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(VEHICLE_PHOTO_DB_STORE, "readwrite");
+      const payload = {
+        vehicleNo: clean($("photoVehicleNo")?.value || $("vehicleSelect")?.value || "").toUpperCase(),
+        photos: selectedVehiclePhotoFiles.map(item => ({blob:item.blob, sizeKB:item.sizeKB}))
+      };
+      tx.objectStore(VEHICLE_PHOTO_DB_STORE).put(payload, "currentVehiclePhotos");
+      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch (err) { console.warn("Vehicle photo draft persistence unavailable:", err); }
+}
+async function restoreVehiclePhotoDraft() {
+  try {
+    const db = await openVehiclePhotoDB();
+    const saved = await new Promise((resolve, reject) => {
+      const tx = db.transaction(VEHICLE_PHOTO_DB_STORE, "readonly");
+      const req = tx.objectStore(VEHICLE_PHOTO_DB_STORE).get("currentVehiclePhotos");
+      req.onsuccess = () => resolve(req.result || []); req.onerror = () => reject(req.error);
+    });
+    db.close();
+    const savedPhotos = Array.isArray(saved) ? saved : (saved?.photos || []);
+    if (savedPhotos.length && !selectedVehiclePhotoFiles.length) {
+      if (saved?.vehicleNo && $("photoVehicleNo")) $("photoVehicleNo").value = saved.vehicleNo;
+      selectedVehiclePhotoFiles = savedPhotos.filter(x => x.blob instanceof Blob).map(x => ({blob:x.blob, sizeKB:x.sizeKB || Math.round(x.blob.size/1024), previewUrl:URL.createObjectURL(x.blob)}));
+      renderVehiclePhotoPreviews();
+      showVehiclePhotoStatus("📷 Pichhli baar ki vehicle photos mobile se restore ho gayi hain.", "success");
+    }
+  } catch (err) { console.warn("Vehicle photo draft restore unavailable:", err); }
+}
 
 function syncPhotoVehicleNumber() {
   const selected = clean($("vehicleSelect")?.value || "");
@@ -3590,7 +3769,9 @@ async function addVehiclePhotoFiles(fileList) {
   try {
     for (const file of files) selectedVehiclePhotoFiles.push(await processVehiclePhoto(file));
     renderVehiclePhotoPreviews();
+    await persistVehiclePhotoDraft();
     hideVehiclePhotoStatus();
+    updateSaveButton();
   } catch (err) {
     showVehiclePhotoStatus("Photo process nahi hui: " + err.message, "error");
   }
@@ -3622,6 +3803,8 @@ function removeVehiclePhoto(index) {
   const item = selectedVehiclePhotoFiles.splice(index, 1)[0];
   if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl);
   renderVehiclePhotoPreviews();
+  persistVehiclePhotoDraft();
+  updateSaveButton();
 }
 
 function clearVehiclePhotos() {
@@ -3629,6 +3812,8 @@ function clearVehiclePhotos() {
   selectedVehiclePhotoFiles = [];
   renderVehiclePhotoPreviews();
   hideVehiclePhotoStatus();
+  persistVehiclePhotoDraft();
+  updateSaveButton();
 }
 
 function vehiclePhotoDateString(date = new Date()) {
@@ -3707,6 +3892,8 @@ $("photoVehicleNo").addEventListener("input", event => {
 });
 
 
+initPortalTheme();
+restoreVehiclePhotoDraft();
 loadMobileSavedRecords();
 renderAllocationCart();
 restoreLocalSnapshotIfAvailable();
