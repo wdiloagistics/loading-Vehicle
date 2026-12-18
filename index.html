@@ -75,11 +75,17 @@ async function pushRowToOneDriveSupData(rowObj) {
   let flowAck = null;
   if (responseText.trim()) {
     try { flowAck = JSON.parse(responseText); }
-    catch (e) { throw new Error("OneDrive Flow ka response valid JSON nahi hai."); }
+    catch (e) {
+      // Some Power Automate flows return plain-text/empty 2xx responses.
+      // A successful HTTP response is treated as accepted; non-2xx still fails above.
+      flowAck = { success: true, response: responseText };
+    }
+  } else {
+    // A blank 2xx response must not leave a successful Excel write in the retry queue.
+    flowAck = { success: true, response: "HTTP " + res.status };
   }
-  // Flow must acknowledge success only AFTER the Excel row is written.
-  if (!flowAck || flowAck.success !== true) {
-    throw new Error(flowAck?.message || "Flow ne confirmed success response nahi diya. Power Automate mein Excel write ke baad success:true response bhejein.");
+  if (flowAck && flowAck.success === false) {
+    throw new Error(flowAck.message || "Power Automate ne save fail report kiya.");
   }
   return { ok: true, data: flowAck };
 }
@@ -1012,7 +1018,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 <div class="login-overlay" id="loginModal">
   <div class="login-box">
     <h2>⚡ YARD OPERATOR LOGIN</h2>
-    <p>Apna naam, mobile number aur password dalein.</p>
+    <p>Apna naam, mobile number aur EMP Code password ke roop mein dalein.</p>
 
     <div class="login-fields">
       <div class="field">
@@ -1026,7 +1032,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
       <div class="field">
         <label>Password *</label>
         <div style="display:flex;gap:6px;align-items:center">
-          <input type="password" id="loginPassword" maxlength="10" inputmode="numeric" autocomplete="current-password" placeholder="Password dalein" style="flex:1;min-width:0">
+          <input type="password" id="loginPassword" maxlength="10" inputmode="numeric" autocomplete="current-password" placeholder="Apna EMP Code dalein" style="flex:1;min-width:0">
           <button type="button" class="btn secondary" id="toggleLoginPassword" aria-label="Show password" title="Show password" onclick="toggleLoginPasswordVisibility()" style="min-width:46px;padding:10px 12px">👁️</button>
         </div>
       </div>
@@ -1375,6 +1381,11 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
       <div class="chip">Total Loaded Pipes: <b id="savedTotalPipesCount" style="color:var(--emerald)">0</b></div>
     </div>
 
+    <div id="savedOneDriveRetryArea" class="action-row" style="margin:0 0 14px;display:none;">
+      <button type="button" class="btn secondary" id="retryOneDriveBtn" onclick="retryPendingOneDriveSave()">🔄 Retry OneDrive Save</button>
+      <span class="note" style="color:var(--amber)">Sirf tab dikhaya jayega jab OneDrive save pending/failed ho.</span>
+    </div>
+
     <div id="savedRecordsList">
       <div class="empty">Abhi tak koi complete slip ya vehicle save nahi hui hai.</div>
     </div>
@@ -1387,7 +1398,6 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
     <h2 id="commitPopupTitle">✅ Loading Save Result</h2>
     <p id="commitPopupText" style="white-space:pre-line;font-size:13px;line-height:1.65;max-height:58vh;overflow-y:auto"></p>
     <div class="action-row">
-      <button type="button" class="btn secondary" id="retryOneDriveBtn" onclick="retryPendingOneDriveSave()" style="display:none">🔄 Retry OneDrive Save</button>
       <button type="button" class="btn ai-btn" id="whatsappShareBtn" onclick="shareSavedLoading()" style="display:none" disabled>📲 Share on WhatsApp</button>
       <button type="button" class="btn secondary" onclick="closeCommitPopup()">Close</button>
     </div>
@@ -1678,14 +1688,19 @@ function clearPendingOneDriveCommit() {
 function setCommitPopupState(saved, message) {
   $("commitPopupText").textContent = message;
   $("commitPopup").classList.remove("hidden");
-  $("whatsappShareBtn").style.display = saved ? "" : "none";
-  $("whatsappShareBtn").disabled = !saved;
-  $("retryOneDriveBtn").style.display = saved ? "none" : "";
+  // WhatsApp sharing is independent of OneDrive sync: allow sharing the locally
+  // preserved report even while a cloud save is pending or has failed.
+  const canShareReport = !!lastSavedShareText;
+  $("whatsappShareBtn").style.display = canShareReport ? "" : "none";
+  $("whatsappShareBtn").disabled = !canShareReport;
+  // Retry is visible only while a durable unsaved commit is actually queued.
+  const retryArea = $("savedOneDriveRetryArea");
+  if (retryArea) retryArea.style.display = pendingOneDriveCommit ? "flex" : "none";
 }
 async function retryPendingOneDriveSave() {
   if (!pendingOneDriveCommit || isSubmitting) return;
   isSubmitting = true;
-  $("retryOneDriveBtn").disabled = true;
+  if ($("retryOneDriveBtn")) $("retryOneDriveBtn").disabled = true;
   $("commitPopupText").textContent = "⏳ OneDrive par dobara save ho raha hai. Please wait...";
   try {
     const pending = pendingOneDriveCommit;
@@ -1713,7 +1728,7 @@ async function retryPendingOneDriveSave() {
     $("saveMessage").textContent = "⚠ OneDrive sync pending. Data mobile mein safe hai.";
   } finally {
     isSubmitting = false;
-    $("retryOneDriveBtn").disabled = false;
+    if ($("retryOneDriveBtn")) $("retryOneDriveBtn").disabled = false;
     updateSaveButton();
   }
 }
@@ -2027,8 +2042,44 @@ function submitOneTimeLogin() {
 
   const mob = clean(mobInput ? mobInput.value : "").replace(/\D/g, "");
   const name = clean(nameInput ? nameInput.value : "");
-  const password = clean(passwordInput ? passwordInput.value : "").replace(/\D/g, "");
+  const password = clean(passwordInput ? passwordInput.value : "");
   const room = FIXED_ROOM_CODE;
+  // Approved employee master list: password must match the employee's Employee ID.
+  const EMPLOYEE_MASTER = [
+    ["166790", "Satyaranjan Panigrahi"],
+    ["177406", "Satyam Napit"],
+    ["204989", "Akanksh Kumar"],
+    ["210523", "Sandeep Singh Kulyal"],
+    ["215004", "Shailendra Ahirwar"],
+    ["217570", "Govind Prasad Saini"],
+    ["204988", "Mahavir Yadav"],
+    ["207784", "Gyan Singh"],
+    ["177693", "Dilipsinh Vaghela"],
+    ["202844", "Mukesh Kumar"],
+    ["217918", "Abhigyan Pandey"],
+    ["217036", "Shrawan Paswan"],
+    ["216757", "Parmar Rajeshbhai Kanjibhai"],
+    ["214983", "Manjit Rajbhar"],
+    ["177697", "Vipin Chandra Bhatt"],
+    ["164606", "Rajan Kumar Singh"],
+    ["214837", "Indrajit Bauri"],
+    ["211082", "Mahendra Kumar Yadav"],
+    ["219099", "RUDRANSHU DASH"],
+    ["228116", "Danish Ansari"],
+    ["227995", "Gauswami Satishgiri Keeshngiri"],
+    ["172177", "Rajbahadur Rajpoot"],
+    ["165544", "Sachin Singh"],
+    ["208082", "Ravindra Pal"],
+    ["215127", "RAJAT BOSE"],
+    ["212437", "SHAKEER BASHA S"],
+    ["180778", "Harendra Kumar Pandey"],
+    ["217456", "Girdhari Ratod"],
+    ["208968", "Vijendra Kumar"],
+    ["164637", "Nilesh Modh"],
+    ["211694", "Baliramji Tiwari"],
+    ["205881", "Vikash Kumar"],
+    ["187390", "Santanu singh"]
+  ];
   const role = roleInput ? roleInput.value : "operator";
   const pin = clean(pinInput ? pinInput.value : "");
 
@@ -2042,9 +2093,13 @@ function submitOneTimeLogin() {
     if (mobInput) mobInput.focus();
     return;
   }
-  if (password !== mob) {
-    try { alert("Galat Password!"); } catch (e) {}
-    if (passwordInput) passwordInput.focus();
+  const normalizedFirstName = name.trim().split(/\s+/)[0].toLocaleLowerCase();
+  const employee = EMPLOYEE_MASTER.find(([empId, fullName]) =>
+    empId === password && fullName.trim().split(/\s+/)[0].toLocaleLowerCase() === normalizedFirstName
+  );
+  if (!employee) {
+    try { alert("Login nahi hua. Operator Name ka First Name aur EMP Code list se match hona chahiye."); } catch (e) {}
+    if (nameInput) nameInput.focus();
     return;
   }
   if (role === "admin" && pin !== ADMIN_SECRET_PIN) {
@@ -2069,13 +2124,7 @@ function submitOneTimeLogin() {
   }, 0);
 }
 
-/* Restore a failed OneDrive commit prompt after reopening the page. */
-window.addEventListener("load", () => {
-  if (pendingOneDriveCommit) {
-    lastSavedShareText = (pendingOneDriveCommit.entries || []).map(e => buildWhatsAppReportText(e)).join("\\n\\n--------------------\\n\\n");
-    setCommitPopupState(false, "⚠ Pichhla OneDrive save complete nahi hua tha. Aapka data mobile mein safe hai.\\nRetry OneDrive Save dabayein. WhatsApp share save success ke baad hi enable hoga.\\n\\n" + lastSavedShareText.replace(/\\*/g,""));
-  }
-});
+/* Pending OneDrive saves remain available in Saved Vehicle & Slip Records. Do not reopen the result popup on page refresh. */
 
 /* PERMANENT MOBILE SAVED RECORDS MANAGEMENT */
 function loadMobileSavedRecords() {
@@ -2146,6 +2195,8 @@ function onSavedQuickSelect() {
 }
 
 function renderSavedRecordsScreen() {
+  const retryArea = $("savedOneDriveRetryArea");
+  if (retryArea) retryArea.style.display = pendingOneDriveCommit ? "flex" : "none";
   const query = clean($("savedRecordSearchInput")?.value).toLowerCase();
   const dateFilter = clean($("savedDateFilter")?.value);
   const listRoot = $("savedRecordsList");
@@ -2274,7 +2325,8 @@ function loadRoomConfigFromUrlOrStorage() {
   if (mob) $("operatorMobile").value = mob;
   currentUserRole = role;
 
-  // Keep example placeholders only. Do not place the previous operator's details in login fields.
+  // Keep authenticated login in persistent local storage. Refreshing or closing/reopening
+  // the browser will not ask again; clearing this site's browser data will require login.
   $("loginName").value = "";
   $("loginMobile").value = "";
   $("loginPassword").value = "";
@@ -2282,15 +2334,21 @@ function loadRoomConfigFromUrlOrStorage() {
   $("toggleLoginPassword").textContent = "👁️";
   $("loginRole").value = role;
   toggleAdminPinField();
-  if (saved.authenticated === true && op && mob) {
-    hideLoginModalNow();
+
+  if (saved.authenticated === true && saved.authVersion === "EMP_CODE_LOGIN_V1" && op && mob) {
     try { applyRoleUI(); } catch (e) {}
+    hideLoginModalNow();
     setTimeout(() => {
       try { connectLiveRoom(false); } catch (e) {}
       try { startLiveWorkbookAutoPoll(); } catch (e) {}
     }, 0);
   } else {
+    try {
+      saved.authenticated = false;
+      localStorage.setItem(ROOM_CFG_KEY, JSON.stringify(saved));
+    } catch (e) {}
     $("loginModal").classList.remove("hidden");
+    $("loginModal").style.display = "";
   }
 }
 
@@ -2318,7 +2376,8 @@ function saveRoomConfig() {
       operator: clean($("operatorName").value),
       mobile: clean($("operatorMobile").value),
       role: currentUserRole,
-      authenticated: true
+      authenticated: true,
+      authVersion: "EMP_CODE_LOGIN_V1"
     }));
   } catch (e) {}
 }
