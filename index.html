@@ -1884,16 +1884,10 @@ function num(v) {
 }
 
 function getLocationBalance(row) {
-  const value = get(row, [
-    "Despatch Pending", "Despatch Pending Qty", "Despatch Pending (Qty)",
-    "Despatch Pending Pipes", "Despatch Pending Pipe Qty",
-    "Desatch Pending", "Desatch Pending Qty",
-    "Pending Qty", "Location Balance", "Lot Balance",
-    "Available Qty", "Available Quantity", "Available Stock",
-    "Stock Qty", "Stock Quantity", "Balance Qty", "Balance",
-    "Qty", "Quantity", "QTY"
-  ]);
-  return num(value);
+  // Location availability must come ONLY from the Excel "Despatch Pending" column.
+  // Ignore other balance/quantity columns and never show or allocate negative stock.
+  const value = get(row, ["Despatch Pending"]);
+  return Math.max(0, num(value));
 }
 
 function slipKey(row) {
