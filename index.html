@@ -71,7 +71,17 @@ async function pushRowToOneDriveSupData(rowObj) {
   if (!res.ok) {
     throw new Error("OneDrive Webhook HTTP " + res.status);
   }
-  return { ok: true };
+  const responseText = await res.text();
+  let flowAck = null;
+  if (responseText.trim()) {
+    try { flowAck = JSON.parse(responseText); }
+    catch (e) { throw new Error("OneDrive Flow ka response valid JSON nahi hai."); }
+  }
+  // Flow must acknowledge success only AFTER the Excel row is written.
+  if (!flowAck || flowAck.success !== true) {
+    throw new Error(flowAck?.message || "Flow ne confirmed success response nahi diya. Power Automate mein Excel write ke baad success:true response bhejein.");
+  }
+  return { ok: true, data: flowAck };
 }
 
 function extractRowsArray(rawData, preferredKeys = [], depth = 0) {
@@ -368,12 +378,13 @@ body {
 
 header {
   background: linear-gradient(135deg, rgba(5, 14, 32, 0.94), rgba(10, 32, 68, 0.9));
-  backdrop-filter: blur(18px);
+  backdrop-filter: none;
   border-bottom: 1px solid var(--border-glow);
   padding: 15px 22px;
-  position: sticky;
-  top: 0;
-  z-index: 100;
+  /* Header scrolls with the page; it must not remain fixed while scrolling. */
+  position: relative;
+  top: auto;
+  z-index: 1;
 }
 
 .header-inner {
@@ -436,6 +447,8 @@ header {
   border-color: rgba(255, 171, 0, 0.45);
   color: var(--amber);
 }
+/* Hide operator identity and live-room details from the top bar. */
+#userBadge, #syncBadge { display: none !important; }
 
 .pulse-dot {
   width: 8px;
@@ -999,16 +1012,23 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 <div class="login-overlay" id="loginModal">
   <div class="login-box">
     <h2>⚡ YARD OPERATOR LOGIN</h2>
-    <p>Sirf 1 baar apna Mobile Number aur Naam dalein. Ye aapke mobile me permanent save rahega, bar-bar nahi dalna padega.</p>
+    <p>Apna naam, mobile number aur password dalein.</p>
 
     <div class="login-fields">
       <div class="field">
-        <label>10-Digit Mobile Number *</label>
-        <input type="tel" id="loginMobile" maxlength="10" inputmode="numeric" placeholder="e.g. 9649026037">
+        <label>Operator Name *</label>
+        <input type="text" id="loginName" autocomplete="name" placeholder="Example: Mukesh Swami">
       </div>
       <div class="field">
-        <label>Operator Name *</label>
-        <input type="text" id="loginName" placeholder="e.g. Mukesh Swami">
+        <label>Mobile Number *</label>
+        <input type="tel" id="loginMobile" maxlength="10" inputmode="numeric" autocomplete="tel" placeholder="Example: 9876543210">
+      </div>
+      <div class="field">
+        <label>Password *</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="password" id="loginPassword" maxlength="10" inputmode="numeric" autocomplete="current-password" placeholder="Password dalein" style="flex:1;min-width:0">
+          <button type="button" class="btn secondary" id="toggleLoginPassword" aria-label="Show password" title="Show password" onclick="toggleLoginPasswordVisibility()" style="min-width:46px;padding:10px 12px">👁️</button>
+        </div>
       </div>
 
       <div class="field">
@@ -1031,8 +1051,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 <header>
   <div class="header-inner">
     <div class="brand">
-      <h1>⚡ WELSPUN SMART LOADING HUD <span style="font-size:11px;padding:2px 8px;border:1px solid var(--cyan);border-radius:6px;-webkit-text-fill-color:var(--cyan);">MULTI-FLOW v27</span></h1>
-      <p>Permanent Login | Offline Saved Vehicle/Slip Search | Detailed WhatsApp Report</p>
+      <h1>⚡ Welspun Loading Smart App</h1>
     </div>
     <div class="hud-badges">
       <div class="hud-pill" id="userBadge">👤 NOT LOGGED IN</div>
@@ -1044,8 +1063,6 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
         <option value="forest">🌿 Forest Green</option>
         <option value="amber">🏭 Industrial Amber</option>
       </select>
-      <button class="btn secondary" style="padding:6px 11px;font-size:11px;" onclick="exportLoadingRecords()">📥 Export Excel</button>
-      <button class="btn secondary" style="padding:6px 11px;font-size:11px;" onclick="openLoginModal()">Switch User</button>
     </div>
   </div>
 </header>
@@ -1055,6 +1072,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
   <button type="button" class="nav-tab-btn active" id="tabEntryBtn" onclick="switchScreen('entry')">
     🚛 LOADING ENTRY SCREEN
   </button>
+  <button type="button" class="nav-tab-btn" id="tabControlBtn" onclick="switchScreen('control')">🚛 VEHICLE DETAILS</button>
   <button type="button" class="nav-tab-btn" id="tabSavedBtn" onclick="switchScreen('saved')">
     🔍 SAVED SLIP / VEHICLE SEARCH <span class="nav-badge" id="savedCountBadge">0</span>
   </button>
@@ -1111,7 +1129,7 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
   </section>
 
   <!-- 02. TELEMETRY DASHBOARD -->
-  <section class="card hidden" id="dashboard">
+  <section class="card" id="dashboard">
     <div class="card-header">
       <h3>02. Yard Loading Telemetry</h3>
       <div class="note" style="margin:0">
@@ -1128,14 +1146,6 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
       <div class="kpi"><strong id="partialSlips">0</strong><span>Partial Loading</span></div>
     </div>
 
-    <div style="margin:16px 0 8px;overflow-x:auto">
-      <h3 style="color:var(--cyan,#28d7ff);margin:0 0 10px">Gate In Vehicle Report (Live Excel)</h3>
-      <table style="width:100%;border-collapse:collapse;min-width:460px;text-align:left">
-        <thead><tr style="background:#11365b;color:#e9f8ff"><th style="padding:10px">Sr.</th><th style="padding:10px">Vehicle No.</th><th style="padding:10px">Gate Status</th><th style="padding:10px">Slips</th><th style="padding:10px">Plan Qty</th></tr></thead>
-        <tbody id="gateInReportBody"><tr><td colspan="5" style="padding:12px">Waiting for Domestics Flow...</td></tr></tbody>
-      </table>
-      <div id="gatePendingReport" class="note" style="margin-top:9px">Pending Gate In: 0</div>
-    </div>
     <div class="progress-wrap">
       <div class="progress-fill" id="overallProgress"></div>
     </div>
@@ -1304,7 +1314,34 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
 
 </main>
 
-<!-- SCREEN 2: SAVED VEHICLE & SLIP RECORDS (MOBILE LOCAL STORAGE) -->
+<!-- SCREEN 2: VEHICLE CONTROL REPORT -->
+<main id="controlScreen" class="hidden">
+  <section class="card">
+    <div class="card-header">
+      <h3>🚛 Vehicle Details — Live Status Report</h3>
+      <div class="upload-row"><button class="btn secondary" onclick="switchScreen('entry')">⬅️ Back to Loading</button></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin:16px 0 8px">
+      <div style="overflow-x:auto">
+        <h3 style="color:var(--cyan,#28d7ff);margin:0 0 10px">IN / GATE IN Vehicles</h3>
+        <table style="width:100%;border-collapse:collapse;min-width:420px;text-align:left">
+          <thead><tr style="background:#11365b;color:#e9f8ff"><th style="padding:9px">Sr.</th><th style="padding:9px">Vehicle</th><th style="padding:9px">Status</th><th style="padding:9px">Customer</th><th style="padding:9px">Size Class</th><th style="padding:9px">Pipe Qty (Class-wise)</th></tr></thead>
+          <tbody id="gateInReportBody"><tr><td colspan="6" style="padding:12px">Waiting for Domestics Flow...</td></tr></tbody>
+        </table>
+      </div>
+      <div style="overflow-x:auto">
+        <h3 style="color:var(--amber,#ffc04d);margin:0 0 10px">NOT REPORTED Vehicles</h3>
+        <table style="width:100%;border-collapse:collapse;min-width:360px;text-align:left">
+          <thead><tr style="background:#493b20;color:#fff1d2"><th style="padding:9px">Sr.</th><th style="padding:9px">Vehicle</th><th style="padding:9px">Customer</th><th style="padding:9px">Size Class</th><th style="padding:9px">Pipe Qty (Class-wise)</th></tr></thead>
+          <tbody id="notReportedReportBody"><tr><td colspan="5" style="padding:12px">Waiting for Domestics Flow...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="gatePendingReport" class="note" style="margin-top:9px">Not Reported: 0</div>
+  </section>
+</main>
+
+<!-- SCREEN 3: SAVED VEHICLE & SLIP RECORDS (MOBILE LOCAL STORAGE) -->
 <main id="savedRecordsScreen" class="hidden">
   <section class="card">
     <div class="card-header">
@@ -1326,6 +1363,10 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
           <option value="">-- Sabhi Saved Records Dekhein --</option>
         </select>
       </div>
+      <div class="field">
+        <label>Daily Report — Date Filter</label>
+        <input type="date" id="savedDateFilter" oninput="renderSavedRecordsScreen()">
+      </div>
     </div>
 
     <div class="summary" style="justify-content:flex-start;margin-bottom:15px;">
@@ -1346,7 +1387,8 @@ th { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--cyan); b
     <h2 id="commitPopupTitle">✅ Loading Save Result</h2>
     <p id="commitPopupText" style="white-space:pre-line;font-size:13px;line-height:1.65;max-height:58vh;overflow-y:auto"></p>
     <div class="action-row">
-      <button type="button" class="btn ai-btn" id="whatsappShareBtn" onclick="shareSavedLoading()">📲 Share on WhatsApp</button>
+      <button type="button" class="btn secondary" id="retryOneDriveBtn" onclick="retryPendingOneDriveSave()" style="display:none">🔄 Retry OneDrive Save</button>
+      <button type="button" class="btn ai-btn" id="whatsappShareBtn" onclick="shareSavedLoading()" style="display:none" disabled>📲 Share on WhatsApp</button>
       <button type="button" class="btn secondary" onclick="closeCommitPopup()">Close</button>
     </div>
   </div>
@@ -1408,14 +1450,16 @@ setInterval(() => {
 /* SCREEN SWITCHER */
 function switchScreen(screenName) {
   const isEntry = screenName === "entry";
+  const isSaved = screenName === "saved";
+  const isControl = screenName === "control";
   $("entryScreen").classList.toggle("hidden", !isEntry);
-  $("savedRecordsScreen").classList.toggle("hidden", isEntry);
+  $("savedRecordsScreen").classList.toggle("hidden", !isSaved);
+  $("controlScreen").classList.toggle("hidden", !isControl);
   $("tabEntryBtn").classList.toggle("active", isEntry);
-  $("tabSavedBtn").classList.toggle("active", !isEntry);
-  if (!isEntry) {
-    populateSavedQuickDropdown();
-    renderSavedRecordsScreen();
-  }
+  $("tabSavedBtn").classList.toggle("active", isSaved);
+  $("tabControlBtn").classList.toggle("active", isControl);
+  if (isSaved) { populateSavedQuickDropdown(); renderSavedRecordsScreen(); }
+  if (isControl) renderDashboard();
 }
 
 /* HELPERS */
@@ -1614,26 +1658,80 @@ function buildWhatsAppReportText(entry) {
   ].join("\n");
 }
 
+const PENDING_ONEDRIVE_KEY = "WDI_PENDING_ONEDRIVE_COMMITS_V1";
+let pendingOneDriveCommit = null;
+try { pendingOneDriveCommit = JSON.parse(localStorage.getItem(PENDING_ONEDRIVE_KEY) || "null"); } catch(e) { pendingOneDriveCommit = null; }
+function persistPendingOneDriveCommit(data) {
+  pendingOneDriveCommit = data;
+  try { localStorage.setItem(PENDING_ONEDRIVE_KEY, JSON.stringify(data)); }
+  catch(e) { throw new Error("Retry data mobile storage mein preserve nahi ho paya: " + e.message); }
+}
+function markEntriesOneDriveSaved(entries) {
+  const ids = new Set((entries || []).map(e => e.id));
+  mobileSavedRecords = mobileSavedRecords.map(r => ids.has(r.id) ? { ...r, oneDriveSaved: true, oneDriveSavedAt: new Date().toISOString() } : r);
+  try { localStorage.setItem(SAVED_MOBILE_RECORDS_KEY, JSON.stringify(mobileSavedRecords)); } catch(e) {}
+}
+function clearPendingOneDriveCommit() {
+  pendingOneDriveCommit = null;
+  try { localStorage.removeItem(PENDING_ONEDRIVE_KEY); } catch(e) {}
+}
+function setCommitPopupState(saved, message) {
+  $("commitPopupText").textContent = message;
+  $("commitPopup").classList.remove("hidden");
+  $("whatsappShareBtn").style.display = saved ? "" : "none";
+  $("whatsappShareBtn").disabled = !saved;
+  $("retryOneDriveBtn").style.display = saved ? "none" : "";
+}
+async function retryPendingOneDriveSave() {
+  if (!pendingOneDriveCommit || isSubmitting) return;
+  isSubmitting = true;
+  $("retryOneDriveBtn").disabled = true;
+  $("commitPopupText").textContent = "⏳ OneDrive par dobara save ho raha hai. Please wait...";
+  try {
+    const pending = pendingOneDriveCommit;
+    for (const row of pending.rows) {
+      await pushRowToOneDriveSupData(row);
+    }
+    if (pending.photosPending && selectedVehiclePhotoFiles.length) {
+      const photoResult = await uploadVehiclePhotos(pending.vehicle);
+      if (!photoResult.ok) throw new Error("Vehicle photo upload fail: " + photoResult.error);
+    }
+    markEntriesOneDriveSaved(pending.entries);
+    clearPendingOneDriveCommit();
+    if (pending.multiSlip) {
+      const all = readVehicleSlipDrafts(); delete all[pending.vehicle]; writeVehicleSlipDrafts(all);
+    }
+    try { localStorage.removeItem(VEHICLE_DRAFT_KEY); } catch(e) {}
+    lastSavedShareText = pending.entries.map(e => buildWhatsAppReportText(e)).join("\\n\\n--------------------\\n\\n");
+    const pipes = pending.entries.reduce((sum,e)=>sum+num(e.qty),0);
+    $("saveMessage").textContent = `✔ ${pending.entries.length} Slip(s), ${pipes} Pipes OneDrive par successfully save ho gaye.`;
+    setCommitPopupState(true, "✅ OneDrive Save Successful!\\nAb WhatsApp par share kar sakte hain.\\n\\n" + lastSavedShareText.replace(/\\*/g,""));
+    allocationCart = []; renderAllocationCart();
+    clearVehiclePhotos();
+  } catch(err) {
+    setCommitPopupState(false, "❌ OneDrive save abhi bhi fail hai: " + err.message + "\\n\\nAapka data mobile mein safe hai. Retry button dabayein; data delete nahi hoga.");
+    $("saveMessage").textContent = "⚠ OneDrive sync pending. Data mobile mein safe hai.";
+  } finally {
+    isSubmitting = false;
+    $("retryOneDriveBtn").disabled = false;
+    updateSaveButton();
+  }
+}
+
 let lastSavedShareText = "";
 function showCommitPopup(entry, cloudSaved, photoResult = { skipped: true, ok: true, count: 0 }) {
   lastSavedShareText = buildWhatsAppReportText(entry);
-  let headerMsg = cloudSaved
-    ? "✅ Saved to Sup Data & Mobile Storage!\n"
-    : "✅ Saved in Mobile Storage (OneDrive sync pending).\n";
-  if (!photoResult.skipped) {
-    headerMsg += photoResult.ok
-      ? `📷 ${photoResult.count} Vehicle Photo(s) OneDrive par save ho gayi!\n\n`
-      : `⚠️ Vehicle Photo OneDrive upload fail (${photoResult.error}).\n\n`;
-  } else {
-    headerMsg += "\n";
-  }
-  $("commitPopupText").textContent = headerMsg + lastSavedShareText.replace(/\*/g, "");
-  $("commitPopup").classList.remove("hidden");
-  $("whatsappShareBtn").focus();
+  const photoText = photoResult.skipped ? "" : (photoResult.ok
+    ? `📷 ${photoResult.count} Vehicle Photo(s) OneDrive par save ho gayi!\\n\\n`
+    : `⚠️ Vehicle Photo upload fail (${photoResult.error}).\\n`);
+  setCommitPopupState(!!cloudSaved, (cloudSaved
+    ? "✅ Data OneDrive & Mobile Storage mein save ho gaya.\\n"
+    : "❌ OneDrive save pending/failed. Data mobile mein safe hai.\\nRetry karein; WhatsApp option save success ke baad hi aayega.\\n") +
+    photoText + lastSavedShareText.replace(/\\*/g, ""));
 }
 function closeCommitPopup() {
   $("commitPopup").classList.add("hidden");
-  clearVehiclePhotos();
+  if (!pendingOneDriveCommit) clearVehiclePhotos();
 }
 async function shareSavedLoading() {
   if (!lastSavedShareText) return;
@@ -1692,7 +1790,10 @@ async function shareWhatsAppContent(message, includePhotos = false) {
 }
 function shareRecordById(recordId) {
   const rec = mobileSavedRecords.find(r => r.id === recordId);
-  if (!rec) return;
+  if (!rec || rec.oneDriveSaved !== true) {
+    alert("WhatsApp share tabhi available hoga jab record OneDrive mein successfully save ho jayega.");
+    return;
+  }
   const text = buildWhatsAppReportText(rec);
   window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener,noreferrer");
 }
@@ -1887,10 +1988,25 @@ function applyRoleUI() {
   $("roleLockTag").textContent = isAdmin ? "• ADMIN LIVE FLOW" : "• OPERATOR LIVE FLOW";
 }
 
+function toggleLoginPasswordVisibility() {
+  const input = $("loginPassword");
+  const button = $("toggleLoginPassword");
+  if (!input || !button) return;
+  const showing = input.type === "text";
+  input.type = showing ? "password" : "text";
+  button.textContent = showing ? "👁️" : "🙈";
+  button.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+  button.title = showing ? "Show password" : "Hide password";
+}
+
 function openLoginModal() {
-  $("loginMobile").value = clean($("operatorMobile").value);
-  $("loginName").value = clean($("operatorName").value);
-  $("loginRole").value = currentUserRole;
+  // New supervisor/operator enters their own details; never prefill previous user's identity.
+  $("loginMobile").value = "";
+  $("loginPassword").value = "";
+  $("loginName").value = "";
+  $("loginPassword").type = "password";
+  $("toggleLoginPassword").textContent = "👁️";
+  $("loginRole").value = "operator";
   $("loginAdminPin").value = currentUserRole === "admin" ? ADMIN_SECRET_PIN : "";
   toggleAdminPinField();
   const lm = $("loginModal");
@@ -1911,23 +2027,30 @@ function hideLoginModalNow() {
 function submitOneTimeLogin() {
   const mobInput = document.getElementById("loginMobile");
   const nameInput = document.getElementById("loginName");
+  const passwordInput = document.getElementById("loginPassword");
   const roleInput = document.getElementById("loginRole");
   const pinInput = document.getElementById("loginAdminPin");
 
   const mob = clean(mobInput ? mobInput.value : "").replace(/\D/g, "");
   const name = clean(nameInput ? nameInput.value : "");
+  const password = clean(passwordInput ? passwordInput.value : "").replace(/\D/g, "");
   const room = FIXED_ROOM_CODE;
   const role = roleInput ? roleInput.value : "operator";
   const pin = clean(pinInput ? pinInput.value : "");
 
+  if (!name) {
+    try { alert("Kripya apna Naam dalein."); } catch (e) {}
+    if (nameInput) nameInput.focus();
+    return;
+  }
   if (mob.length !== 10) {
     try { alert("Kripya 10-digit ka sahi Mobile Number dalein."); } catch (e) {}
     if (mobInput) mobInput.focus();
     return;
   }
-  if (!name) {
-    try { alert("Kripya apna Naam dalein."); } catch (e) {}
-    if (nameInput) nameInput.focus();
+  if (password !== mob) {
+    try { alert("Galat Password!"); } catch (e) {}
+    if (passwordInput) passwordInput.focus();
     return;
   }
   if (role === "admin" && pin !== ADMIN_SECRET_PIN) {
@@ -1951,6 +2074,14 @@ function submitOneTimeLogin() {
     try { startLiveWorkbookAutoPoll(); } catch (e) {}
   }, 0);
 }
+
+/* Restore a failed OneDrive commit prompt after reopening the page. */
+window.addEventListener("load", () => {
+  if (pendingOneDriveCommit) {
+    lastSavedShareText = (pendingOneDriveCommit.entries || []).map(e => buildWhatsAppReportText(e)).join("\\n\\n--------------------\\n\\n");
+    setCommitPopupState(false, "⚠ Pichhla OneDrive save complete nahi hua tha. Aapka data mobile mein safe hai.\\nRetry OneDrive Save dabayein. WhatsApp share save success ke baad hi enable hoga.\\n\\n" + lastSavedShareText.replace(/\\*/g,""));
+  }
+});
 
 /* PERMANENT MOBILE SAVED RECORDS MANAGEMENT */
 function loadMobileSavedRecords() {
@@ -2022,10 +2153,15 @@ function onSavedQuickSelect() {
 
 function renderSavedRecordsScreen() {
   const query = clean($("savedRecordSearchInput")?.value).toLowerCase();
+  const dateFilter = clean($("savedDateFilter")?.value);
   const listRoot = $("savedRecordsList");
   if (!listRoot) return;
 
   const filtered = mobileSavedRecords.filter(rec => {
+    if (dateFilter) {
+      const recordDate = new Date(rec.time || rec.savedAt || 0);
+      if (Number.isNaN(recordDate.getTime()) || recordDate.toLocaleDateString("en-CA") !== dateFilter) return false;
+    }
     if (!query) return true;
     const hay = [
       rec.vehicle,
@@ -2078,7 +2214,7 @@ function renderSavedRecordsScreen() {
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn ai-btn" style="padding:7px 12px;font-size:12px;" onclick="shareRecordById('${escapeHtml(rec.id)}')">📲 WhatsApp Share</button>
+            ${rec.oneDriveSaved === true ? `<button type="button" class="btn ai-btn" style="padding:7px 12px;font-size:12px;" onclick="shareRecordById('${escapeHtml(rec.id)}')">📲 WhatsApp Share</button>` : `<span class="note" style="color:var(--amber)">⏳ OneDrive save pending — WhatsApp locked</span>`}
             <button type="button" class="btn danger" onclick="deleteSavedMobileRecord('${escapeHtml(rec.id)}')">Delete</button>
           </div>
         </div>
@@ -2144,16 +2280,22 @@ function loadRoomConfigFromUrlOrStorage() {
   if (mob) $("operatorMobile").value = mob;
   currentUserRole = role;
 
-  if (clean(saved.mobile) && clean(saved.operator)) {
-    applyRoleUI();
-    $("loginModal").classList.add("hidden");
-    connectLiveRoom(true);
-    startLiveWorkbookAutoPoll();
+  // Keep example placeholders only. Do not place the previous operator's details in login fields.
+  $("loginName").value = "";
+  $("loginMobile").value = "";
+  $("loginPassword").value = "";
+  $("loginPassword").type = "password";
+  $("toggleLoginPassword").textContent = "👁️";
+  $("loginRole").value = role;
+  toggleAdminPinField();
+  if (saved.authenticated === true && op && mob) {
+    hideLoginModalNow();
+    try { applyRoleUI(); } catch (e) {}
+    setTimeout(() => {
+      try { connectLiveRoom(false); } catch (e) {}
+      try { startLiveWorkbookAutoPoll(); } catch (e) {}
+    }, 0);
   } else {
-    $("loginName").value = op;
-    $("loginMobile").value = mob;
-    $("loginRole").value = role;
-    toggleAdminPinField();
     $("loginModal").classList.remove("hidden");
   }
 }
@@ -2181,7 +2323,8 @@ function saveRoomConfig() {
       room: clean($("roomCode").value).toUpperCase(),
       operator: clean($("operatorName").value),
       mobile: clean($("operatorMobile").value),
-      role: currentUserRole
+      role: currentUserRole,
+      authenticated: true
     }));
   } catch (e) {}
 }
@@ -2228,6 +2371,44 @@ function applyEventRecord(ev) {
   return false;
 }
 
+function vehicleStatusFromRow(r) {
+  const fields = Object.entries(r || {}).filter(([key]) => {
+    const k = norm(key);
+    return k.includes("status") || k.includes("gatein") || k.includes("gateentry") || k === "inout";
+  });
+  fields.sort(([a], [b]) => {
+    const rank = key => /statusveh|vehiclestatus|gatestatus|gatein|gateentry/.test(norm(key)) ? 0 : 1;
+    return rank(a) - rank(b);
+  });
+  for (const [key, value] of fields) {
+    const v = clean(value).toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!v) continue;
+    if (/^(gate in|in gate|gate entry|at gate)$/.test(v)) return "GATE IN";
+    if (/^(in|inside|entered|vehicle in|yes|true|1)$/.test(v)) return "IN";
+    if (/^(not reported|not report|blank|no status|out|outside|not in|pending|no|false|0)$/.test(v)) return "NOT REPORTED";
+  }
+  return "NOT REPORTED";
+}
+
+function isRealVehicleNumber(value) {
+  const v = clean(value).toUpperCase().replace(/[\s-]/g, "");
+  return !!v && !/^0+$/.test(v) && !["NA", "N/A", "NULL", "UNDEFINED", "—", "-"] .includes(v);
+}
+
+function activeVehicleNumbers() {
+  const byVehicle = new Map();
+  domestics.forEach(r => {
+    const vehicle = clean(get(r, ["VEHICLENO", "Vehicle No", "Vehicle Number", "VEHICLE#NO"]));
+    if (!isRealVehicleNumber(vehicle)) return;
+    if (!byVehicle.has(vehicle)) byVehicle.set(vehicle, []);
+    byVehicle.get(vehicle).push(vehicleStatusFromRow(r));
+  });
+  return [...byVehicle.entries()]
+    .filter(([, statuses]) => statuses.some(v => v === "IN" || v === "GATE IN"))
+    .map(([vehicle]) => vehicle)
+    .sort((a,b) => a.localeCompare(b, undefined, {numeric:true}));
+}
+
 function refreshAllViews(preserveSelection = true) {
   recomputeBalancesFromInitial();
   saveLocalSnapshot();
@@ -2235,8 +2416,7 @@ function refreshAllViews(preserveSelection = true) {
   const prevSlipKey = preserveSelection && currentSlip ? slipKey(currentSlip) : null;
   const prevVehicle = $("vehicleSelect").value;
 
-  let vehicles = [...new Set(domestics.map(r => clean(get(r, ["VEHICLENO"]))).filter(Boolean))];
-  vehicles.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  let vehicles = activeVehicleNumbers();
 
   let sel = $("vehicleSelect");
   sel.innerHTML = "";
@@ -3225,49 +3405,42 @@ $("saveBtn").addEventListener("click", async function () {
     supDataTableRows = buildSupDataRows();
     saveLiveWorkbookState(true);
 
-    let cloudSavedCount = 0;
     const entryIdToSupRow = new Map();
     const orderedEntries = [...entries].sort((a, b) => new Date(a.time) - new Date(b.time));
     const orderedHistory = [...history].sort((a, b) => new Date(a.time) - new Date(b.time));
-
     orderedHistory.forEach((h, idx) => {
-      if (h && h.id && supDataTableRows[idx]) {
-        entryIdToSupRow.set(h.id, { ...supDataTableRows[idx], "Sr No": idx + 1 });
-      }
+      if (h && h.id && supDataTableRows[idx]) entryIdToSupRow.set(h.id, { ...supDataTableRows[idx], "Sr No": idx + 1 });
     });
-
-    for (const entry of orderedEntries) {
-      const exactSupRow = entryIdToSupRow.get(entry.id);
-      if (exactSupRow && getOneDriveWebhookUrl()) {
-        try { await pushRowToOneDriveSupData(exactSupRow); cloudSavedCount++; }
-        catch (odErr) { setOneDriveWebhookStatus(`OneDrive push error (${entry.slip}): ${odErr.message}`, "error"); }
-      }
-      const ev = { id: "EV-" + entry.id, type: "ADD", ts: Date.now(), workbookVersion, entry };
-      try { await appendEventToRoom(ev); }
-      catch (roomErr) { setCloudStatus(`Shared room update delayed: ${roomErr.message}`, "warn"); }
-    }
-
+    const cloudRows = orderedEntries.map(entry => entryIdToSupRow.get(entry.id)).filter(Boolean);
+    if (cloudRows.length !== entries.length) throw new Error("Kuch slip ka OneDrive row prepare nahi hua.");
+    // Durable retry payload is written BEFORE network calls. Never clear staged slips on failure.
+    persistPendingOneDriveCommit({
+      vehicle, multiSlip, entries,
+      rows: cloudRows,
+      photosPending: selectedVehiclePhotoFiles.length > 0,
+      createdAt: new Date().toISOString()
+    });
+    $("saveMessage").textContent = "⏳ OneDrive par data save ho raha hai...";
+    for (const row of cloudRows) await pushRowToOneDriveSupData(row);
     let photoUploadResult = { skipped: true, ok: true, count: 0 };
     if (selectedVehiclePhotoFiles.length) {
       $("saveMessage").textContent = `⏳ ${selectedVehiclePhotoFiles.length} Vehicle Photos OneDrive par upload ho rahi hain...`;
       photoUploadResult = await uploadVehiclePhotos(vehicle);
+      if (!photoUploadResult.ok) throw new Error("Vehicle photo upload fail: " + photoUploadResult.error);
     }
+    markEntriesOneDriveSaved(entries);
+    clearPendingOneDriveCommit();
     refreshAllViews(true);
     const totalPipes = entries.reduce((sum, e) => sum + num(e.qty), 0);
-    const allCloudSaved = cloudSavedCount === entries.length;
-    $("saveMessage").textContent = allCloudSaved
-      ? `✔ ${entries.length} Slip(s), ${totalPipes} Pipes aur vehicle photos OneDrive par save ho gaye.`
-      : `✔ ${entries.length} Slip(s), ${totalPipes} Pipes mobile mein save. OneDrive sync pending/failed.`;
-
+    $("saveMessage").textContent = `✔ ${entries.length} Slip(s), ${totalPipes} Pipes aur photos OneDrive par successfully save ho gaye.`;
     if (multiSlip) {
       const all = readVehicleSlipDrafts(); delete all[vehicle]; writeVehicleSlipDrafts(all);
     }
     try { localStorage.removeItem(VEHICLE_DRAFT_KEY); } catch(e) {}
-    const report = entries.map(e => buildWhatsAppReportText(e)).join("\n\n--------------------\n\n");
-    showCommitPopup(entries[0], allCloudSaved, photoUploadResult);
-    lastSavedShareText = report;
-    $("commitPopupText").textContent = (allCloudSaved ? "✅ All Slips saved to OneDrive & Mobile Storage!\n" : "✅ All Slips saved in Mobile Storage (OneDrive sync pending).\n") +
-      (photoUploadResult.skipped ? "" : (photoUploadResult.ok ? `📷 ${photoUploadResult.count} Vehicle Photo(s) OneDrive par save ho gayi!\n\n` : `⚠️ Vehicle Photo upload fail (${photoUploadResult.error}).\n\n`)) + report.replace(/\*/g, "");
+    lastSavedShareText = entries.map(e => buildWhatsAppReportText(e)).join("\\n\\n--------------------\\n\\n");
+    setCommitPopupState(true, "✅ All Slips successfully OneDrive & Mobile Storage mein save ho gayi hain!\\n" +
+      (photoUploadResult.skipped ? "" : `📷 ${photoUploadResult.count} Vehicle Photo(s) bhi save ho gayi!\\n\\n`) +
+      lastSavedShareText.replace(/\\*/g, ""));
     allocationCart = [];
     renderAllocationCart();
     $("loadingQty").value = "";
@@ -3275,8 +3448,16 @@ $("saveBtn").addEventListener("click", async function () {
     $("batchChoice").value = "";
     updateLimit();
   } catch (err) {
-    setCloudStatus(`Save sync warning (${err.message}).`, "error");
-    alert(err.message);
+    setCloudStatus(`OneDrive save pending (${err.message}).`, "error");
+    $("saveMessage").textContent = "⚠ OneDrive save fail hua. Data mobile mein safe hai; Retry karein.";
+    if (pendingOneDriveCommit) {
+      lastSavedShareText = pendingOneDriveCommit.entries.map(e => buildWhatsAppReportText(e)).join("\\n\\n--------------------\\n\\n");
+      setCommitPopupState(false, "❌ OneDrive save fail hua: " + err.message +
+        "\\n\\nAapka data mobile storage aur retry queue mein safe hai. Data delete nahi hua. Retry OneDrive Save dabayein. WhatsApp option sirf successful save ke baad dikhega.\\n\\n" +
+        lastSavedShareText.replace(/\\*/g,""));
+    } else {
+      alert(err.message);
+    }
   } finally {
     isSubmitting = false;
     updateLimit();
@@ -3306,50 +3487,67 @@ function renderDashboard() {
     loadedQty += loaded(r);
   });
 
-  const uniqueVehicles = [...new Set(domestics.map(r => clean(get(r, ["VEHICLENO", "Vehicle No", "Vehicle Number"]))).filter(Boolean))];
-  $("totalSlips").textContent = uniqueVehicles.length;
-
-  const inGateVehicles = new Set();
-  const gateFields = ["gatein", "gateentry", "gatestatus", "vehiclestatus", "inout", "status"];
-  function isGateInRow(r) {
-    return Object.entries(r || {}).some(([key, value]) => {
-      const k = norm(key);
-      if (!gateFields.some(f => k.includes(f))) return false;
-      const v = clean(value).toLowerCase().replace(/[_-]+/g, " ").trim();
-      return /^(1|in|gate in|in gate|inside|entered|vehicle in|at gate|gate entry|yes|true)$/.test(v);
-    });
-  }
-  const gateRows = new Map();
+  const vehicleRows = new Map();
+  const statusForRow = vehicleStatusFromRow;
   domestics.forEach(r => {
-    const vehicle = clean(get(r, ["VEHICLENO", "Vehicle No", "Vehicle Number"]));
-    if (!vehicle) return;
-    if (!gateRows.has(vehicle)) gateRows.set(vehicle, []);
-    gateRows.get(vehicle).push(r);
-    if (isGateInRow(r)) inGateVehicles.add(vehicle);
+    const vehicle = clean(get(r, ["VEHICLENO", "Vehicle No", "Vehicle Number", "VEHICLE#NO"]));
+    if (!isRealVehicleNumber(vehicle)) return;
+    if (!vehicleRows.has(vehicle)) vehicleRows.set(vehicle, { rows: [], statuses: [] });
+    const item = vehicleRows.get(vehicle);
+    item.rows.push(r);
+    item.statuses.push(statusForRow(r));
   });
-  const pendingGateVehicles = uniqueVehicles.filter(v => !inGateVehicles.has(v));
-  $("gateInVehicles").textContent = inGateVehicles.size;
-  $("pendingSlips").textContent = pendingGateVehicles.length;
-  const gateBody = $("gateInReportBody");
-  if (gateBody) {
-    gateBody.replaceChildren();
-    const sortedGate = [...inGateVehicles].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-    if (!sortedGate.length) {
-      const tr=document.createElement("tr"),td=document.createElement("td");
-      td.colSpan=5;td.textContent="No Gate In vehicles in current Domestics data";td.style.padding="12px";
-      tr.append(td);gateBody.append(tr);
-    }
-    sortedGate.forEach((v,i) => {
-      const rows=gateRows.get(v)||[];
-      const tr=document.createElement("tr");
-      [i+1,v,"IN",rows.length,rows.reduce((sum,r)=>sum+plan(r),0)].forEach(val=>{
-        const td=document.createElement("td");td.textContent=String(val);
-        td.style.cssText="padding:9px;border-bottom:1px solid #24425a";tr.append(td);
-      });
-      gateBody.append(tr);
+  const vehicleList = [...vehicleRows.entries()].map(([vehicle, item]) => {
+    const status = item.statuses.includes("GATE IN") ? "GATE IN" : item.statuses.includes("IN") ? "IN" : "NOT REPORTED";
+    const firstValue = (aliases) => {
+      for (const row of item.rows) {
+        const val = clean(get(row, aliases));
+        if (val) return val;
+      }
+      return "—";
+    };
+    const customer = [...new Set(item.rows.map(row => clean(get(row, ["PARTY NAME", "Customer", "Customer Name", "Party", "PartyName"]))).filter(Boolean))].join(", ") || "—";
+    const bySizeClass = new Map();
+    item.rows.forEach(row => {
+      const sizeClass = clean(get(row, ["SIZE CLASS", "Size Class", "SIZE", "Size", "Pipe Size", "DN"])) || "Unknown";
+      bySizeClass.set(sizeClass, (bySizeClass.get(sizeClass) || 0) + plan(row));
     });
-  }
-  if ($("gatePendingReport")) $("gatePendingReport").textContent = "Pending Gate In (0 / not IN): " + pendingGateVehicles.length;
+    const size = [...bySizeClass.keys()].join(", ") || "—";
+    const pipe = [...bySizeClass.values()].map(qty => qty).join(" | ") || "—";
+    return { vehicle, status, customer, size, pipe };
+  }).sort((a,b) => a.vehicle.localeCompare(b.vehicle, undefined, { numeric: true }));
+  const activeVehicles = vehicleList.filter(v => v.status === "IN" || v.status === "GATE IN");
+  const notReportedVehicles = vehicleList.filter(v => v.status === "NOT REPORTED");
+  $("totalSlips").textContent = vehicleList.length;
+  $("gateInVehicles").textContent = activeVehicles.length;
+  $("pendingSlips").textContent = notReportedVehicles.length;
+
+  const fillVehicleTable = (bodyId, rows, includeStatus) => {
+    const body = $(bodyId);
+    if (!body) return;
+    body.replaceChildren();
+    if (!rows.length) {
+      const tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = includeStatus ? 6 : 5;
+      td.textContent = "No vehicles found";
+      td.style.padding = "12px";
+      tr.append(td); body.append(tr); return;
+    }
+    rows.forEach((v, i) => {
+      const tr = document.createElement("tr");
+      const values = includeStatus ? [i + 1, v.vehicle, v.status, v.customer, v.size, v.pipe] : [i + 1, v.vehicle, v.customer, v.size, v.pipe];
+      values.forEach(val => {
+        const td = document.createElement("td");
+        td.textContent = String(val);
+        td.style.cssText = "padding:9px;border-bottom:1px solid #24425a;white-space:nowrap";
+        tr.append(td);
+      });
+      body.append(tr);
+    });
+  };
+  fillVehicleTable("gateInReportBody", activeVehicles, true);
+  fillVehicleTable("notReportedReportBody", notReportedVehicles, false);
+  if ($("gatePendingReport")) $("gatePendingReport").textContent = "Not Reported: " + notReportedVehicles.length;
   $("partialSlips").textContent = partial;
   if ($("completeSlips")) $("completeSlips").textContent = complete;
 
